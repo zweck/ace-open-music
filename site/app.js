@@ -83,6 +83,7 @@ const openModelsBtn = $('openModelsBtn');
 const quickDownloadBtn = $('quickDownloadBtn');
 const installAppBtn = $('installAppBtn');
 const dlModelsQueueBtn = $('dlModelsQueueBtn');
+const clearQueueBtn = $('clearQueueBtn');
 const clearCacheBtn = $('clearCacheBtn');
 const dlCard = $('dlCard');
 const dlTitle = $('dlTitle');
@@ -210,6 +211,7 @@ let repeatMode = 'off';
 const renderQueue = [];
 let isProcessingQueue = false;
 let activeWorker = null;
+let activeWorkerReject = null;
 let activeAbort = null;
 let isDownloading = false;
 let wakeLock = null;
@@ -967,19 +969,27 @@ function renderQueueView() {
   // Right sidebar mini live queue
   if (activeJobs.length) {
     sideQueueWrap.hidden = false;
-    sideQueueMini.innerHTML = activeJobs
-      .slice(0, 3)
-      .map(
-        (j) =>
-          `<div style="display:flex;justify-content:space-between;gap:8px;">
-             <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700">${esc(j.title)}</span>
-             <span style="color:var(--cyan);flex-shrink:0">${esc(j.pillLabel)}</span>
-           </div>`
-      )
-      .join('');
+    sideQueueMini.innerHTML = '';
+    for (const j of activeJobs.slice(0, 4)) {
+      const row = document.createElement('div');
+      row.className = 'side-q-row';
+      row.innerHTML = `
+        <span class="side-q-title">${esc(j.title)}</span>
+        <span class="side-q-pill">${esc(j.pillLabel)}</span>
+        <button class="side-q-x" type="button" title="${j.status === 'running' ? 'Cancel render' : 'Remove from queue'}" aria-label="Cancel or remove">✕</button>
+      `;
+      row.querySelector('.side-q-x').addEventListener('click', () => {
+        if (j.status === 'running') cancelJob(j.id);
+        else removeJob(j.id);
+      });
+      sideQueueMini.appendChild(row);
+    }
   } else {
     sideQueueWrap.hidden = true;
   }
+
+  const hasClearable = renderQueue.some((j) => j.status === 'done' || j.status === 'error' || j.status === 'cancelled');
+  clearQueueBtn.hidden = !hasClearable;
 
   queueList.innerHTML = '';
   if (!renderQueue.length) {
@@ -991,6 +1001,17 @@ function renderQueueView() {
   for (const job of renderQueue) {
     const card = document.createElement('div');
     card.className = `job-card ${job.status}`;
+    const actionsHtml =
+      job.status === 'done' && job.trackId
+        ? `<button class="btn-primary-glow sm" data-jact="play" type="button">Play</button>
+           <button class="icon-btn" data-jact="remove" type="button" title="Remove from queue" aria-label="Remove">✕</button>`
+        : job.status === 'running'
+          ? `<button class="btn-danger-outline sm" data-jact="cancel" type="button">Cancel</button>`
+          : job.status === 'queued'
+            ? `<button class="btn-outline sm" data-jact="remove" type="button">Remove</button>`
+            : `<button class="btn-outline sm" data-jact="retry" type="button">Retry</button>
+               <button class="icon-btn" data-jact="remove" type="button" title="Remove from queue" aria-label="Remove">✕</button>`;
+
     card.innerHTML = `
       <div class="job-top">
         <div class="job-art textured" style="background:${coverStyle(job.cover)}"></div>
@@ -998,15 +1019,7 @@ function renderQueueView() {
           <div class="job-title">${esc(job.title)} <span class="dim" style="font-size:12px">· ${job.duration}s · ${esc(job.quality)}</span></div>
           <div class="job-status">${esc(job.statusText)}</div>
         </div>
-        <div>
-          ${
-            job.status === 'done' && job.trackId
-              ? `<button class="btn-primary-glow sm" data-jact="play" type="button">Play</button>`
-              : job.status === 'queued' || job.status === 'running'
-                ? `<button class="btn-danger-outline" data-jact="cancel" type="button">Cancel</button>`
-                : ''
-          }
-        </div>
+        <div class="job-actions">${actionsHtml}</div>
       </div>
       <div class="job-stages">
         <div class="job-st ${job.stLm}">
@@ -1027,6 +1040,8 @@ function renderQueueView() {
       playFromList(tracks.map((t) => t.id), job.trackId);
     });
     card.querySelector('[data-jact="cancel"]')?.addEventListener('click', () => cancelJob(job.id));
+    card.querySelector('[data-jact="remove"]')?.addEventListener('click', () => removeJob(job.id));
+    card.querySelector('[data-jact="retry"]')?.addEventListener('click', () => retryJob(job.id));
     queueList.appendChild(card);
   }
 }
@@ -1042,41 +1057,90 @@ function cancelJob(jobId) {
   }
   if (job.status === 'running') {
     job.cancelled = true;
+    job.statusText = 'Cancelling…';
+    renderQueueView();
     if (activeAbort) activeAbort.abort();
     if (activeWorker) {
-      activeWorker.postMessage({ type: 'cancel' });
+      try { activeWorker.postMessage({ type: 'cancel' }); } catch {}
+      const w = activeWorker;
+      const rej = activeWorkerReject;
+      activeWorker = null;
+      activeWorkerReject = null;
       setTimeout(() => {
-        if (activeWorker && job.cancelled) {
-          activeWorker.terminate();
-          activeWorker = null;
-        }
-      }, 600);
+        try { w.terminate(); } catch {}
+        if (rej) rej(new Error('Cancelled'));
+      }, 150);
     }
   }
+}
+
+function removeJob(jobId) {
+  const idx = renderQueue.findIndex((j) => j.id === jobId);
+  if (idx < 0) return;
+  const job = renderQueue[idx];
+  if (job.status === 'running') {
+    cancelJob(jobId);
+  }
+  renderQueue.splice(idx, 1);
+  renderQueueView();
+}
+
+function retryJob(jobId) {
+  const job = renderQueue.find((j) => j.id === jobId);
+  if (!job) return;
+  job.status = 'queued';
+  job.statusText = 'Queued — waiting for GPU worker…';
+  job.pillLabel = 'Queued';
+  job.stLm = '';
+  job.stDit = '';
+  job.stDec = '';
+  job.pLm = 0;
+  job.pDit = 0;
+  job.pDec = 0;
+  job.cancelled = false;
+  job.trackId = null;
+  renderQueueView();
+  processQueue();
+}
+
+function clearFinishedJobs() {
+  for (let i = renderQueue.length - 1; i >= 0; i--) {
+    const s = renderQueue[i].status;
+    if (s === 'done' || s === 'error' || s === 'cancelled') {
+      renderQueue.splice(i, 1);
+    }
+  }
+  renderQueueView();
 }
 
 function runWorker(url, payload, onMessage) {
   return new Promise((resolve, reject) => {
     const w = new Worker(url, { type: 'module' });
+    let settled = false;
+    const finish = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      if (activeWorker === w) {
+        activeWorker = null;
+        activeWorkerReject = null;
+      }
+      try { w.terminate(); } catch {}
+      fn(val);
+    };
     activeWorker = w;
+    activeWorkerReject = (err) => finish(reject, err);
     w.onmessage = (ev) => {
       const m = ev.data;
       if (m.type === 'done') {
-        activeWorker = null;
-        w.terminate();
-        resolve(m);
+        finish(resolve, m);
       } else if (m.type === 'error') {
-        activeWorker = null;
-        w.terminate();
-        reject(new Error(m.error));
+        finish(reject, new Error(m.error));
       } else {
         onMessage(m);
       }
     };
     w.onerror = (err) => {
-      activeWorker = null;
-      w.terminate();
-      reject(new Error(err.message || 'Worker error'));
+      finish(reject, new Error(err.message || 'Worker error'));
     };
     w.postMessage({ type: 'run', ...payload });
   });
@@ -1354,6 +1418,7 @@ quickDownloadBtn.addEventListener('click', () => {
   ensureModelsWithUI().catch(() => {});
 });
 dlModelsQueueBtn.addEventListener('click', () => ensureModelsWithUI().catch(() => {}));
+clearQueueBtn.addEventListener('click', clearFinishedJobs);
 cancelDlBtn.addEventListener('click', () => { if (activeAbort) activeAbort.abort(); });
 
 clearCacheBtn.addEventListener('click', async () => {
