@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+build-*/
+llama.cpp/
+*.gguf
+*.flac
+*.wav
+.DS_Store
