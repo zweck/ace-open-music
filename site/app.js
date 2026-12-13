@@ -3,6 +3,8 @@ import {
   TOTAL_MODEL_BYTES,
   inspectCache,
   ensureAllModels,
+  inspectLyricModel,
+  ensureLyricModel,
   clearCache,
 } from './opfs-cache.js';
 import {
@@ -108,6 +110,11 @@ const titleInput = $('titleInput');
 const captionInput = $('captionInput');
 const lyricsInput = $('lyricsInput');
 const clearLyricsBtn = $('clearLyricsBtn');
+const autoLyricsBtn = $('autoLyricsBtn');
+const lyricAiBar = $('lyricAiBar');
+const lyricAiText = $('lyricAiText');
+const lyricAiPct = $('lyricAiPct');
+const lyricAiFill = $('lyricAiFill');
 const durSlider = $('durSlider');
 const durVal = $('durVal');
 const qualitySelect = $('qualitySelect');
@@ -1406,6 +1413,141 @@ qualitySelect.addEventListener('change', () => {
   qualVal.textContent = map[qualitySelect.value] || 'Balanced';
 });
 clearLyricsBtn.addEventListener('click', () => { lyricsInput.value = ''; });
+
+// On-demand Local Lyric Writer (Qwen 3.5 0.8B · Q4_K_M on WebGPU via ace_lm.wasm)
+let lyricBusy = false;
+let lyricAbort = null;
+let lyricWorker = null;
+
+function stopLyricWriter() {
+  if (lyricAbort) { lyricAbort.abort(); lyricAbort = null; }
+  if (lyricWorker) {
+    try { lyricWorker.postMessage({ type: 'cancel' }); } catch {}
+    const w = lyricWorker;
+    lyricWorker = null;
+    setTimeout(() => { try { w.terminate(); } catch {} }, 120);
+  }
+  lyricBusy = false;
+  autoLyricsBtn.classList.remove('busy');
+  autoLyricsBtn.textContent = '✦ Write Lyrics';
+  lyricAiBar.hidden = true;
+}
+
+async function generateLocalLyrics() {
+  if (lyricBusy) {
+    stopLyricWriter();
+    toast('Lyric generation cancelled');
+    return;
+  }
+  if (!webgpuReady) {
+    toast('WebGPU + WASM JSPI is required to run Qwen 3.5 0.8B locally');
+    return;
+  }
+  if (isProcessingQueue) {
+    toast('Wait for the active song render to finish before writing lyrics on GPU');
+    return;
+  }
+  const caption = captionInput.value.trim();
+  const title = titleInput.value.trim();
+  const existing = lyricsInput.value.trim();
+  // If user typed a short plain-text idea (without [Verse] tags), treat it as the song topic!
+  const topic = existing && !existing.includes('[') && existing.length <= 280 ? existing : '';
+
+  if (!caption && !title && !topic) {
+    toast('Add a Sound Prompt, Title, or short topic first!');
+    return;
+  }
+
+  lyricBusy = true;
+  autoLyricsBtn.classList.add('busy');
+  autoLyricsBtn.textContent = '✕ Cancel';
+  lyricAiBar.hidden = false;
+  lyricAiFill.style.width = '0%';
+  lyricAiPct.textContent = '';
+
+  try {
+    const info = await inspectLyricModel();
+    if (!info.cached) {
+      lyricAiText.textContent = 'Downloading Qwen 3.5 0.8B (508 MB, one-time)…';
+      lyricAbort = new AbortController();
+      await ensureLyricModel((p) => {
+        const pct = Math.min(100, (p.totalDone / p.totalSize) * 100);
+        lyricAiFill.style.width = `${pct.toFixed(1)}%`;
+        lyricAiPct.textContent = `${pct.toFixed(0)}% · ${fmtBytes(p.speedBps || 0)}/s`;
+        lyricAiText.textContent = `Downloading Qwen 3.5 0.8B (${fmtBytes(p.totalDone)} / ${fmtBytes(p.totalSize)})`;
+      }, lyricAbort.signal);
+      lyricAbort = null;
+    }
+
+    if (!lyricBusy) return;
+    lyricAiText.textContent = 'Loading Qwen 3.5 0.8B onto WebGPU…';
+    lyricAiFill.style.width = '12%';
+    lyricAiPct.textContent = '';
+
+    const lyrics = await new Promise((resolve, reject) => {
+      const w = new Worker('./workers/lyric-worker.js', { type: 'module' });
+      lyricWorker = w;
+      w.onmessage = (ev) => {
+        const m = ev.data;
+        if (m.type === 'status') {
+          lyricAiText.textContent = m.message;
+        } else if (m.type === 'load_progress') {
+          const pct = Math.round(m.progress * 30);
+          lyricAiFill.style.width = `${pct}%`;
+          lyricAiPct.textContent = `${Math.round(m.progress * 100)}%`;
+        } else if (m.type === 'token_progress') {
+          const frac = Math.min(1, m.count / Math.max(1, m.limit));
+          lyricAiFill.style.width = `${Math.round(30 + frac * 70)}%`;
+          lyricAiPct.textContent = `${m.count} tok`;
+          lyricAiText.textContent = 'Writing lyrics locally with Qwen 3.5 0.8B…';
+        } else if (m.type === 'done') {
+          lyricWorker = null;
+          w.terminate();
+          resolve(m.lyrics);
+        } else if (m.type === 'error') {
+          lyricWorker = null;
+          w.terminate();
+          reject(new Error(m.error));
+        }
+      };
+      w.onerror = (err) => {
+        lyricWorker = null;
+        w.terminate();
+        reject(new Error(err.message || 'Lyric worker failed'));
+      };
+      w.postMessage({
+        type: 'write',
+        title,
+        caption,
+        topic,
+        duration: Number(durSlider.value),
+        seed: Math.floor(Math.random() * 2 ** 31),
+      });
+    });
+
+    if (!lyricBusy) return;
+    lyricsInput.value = lyrics;
+    log(`[Lyrics] Qwen 3.5 0.8B generated ${lyrics.split('\n').length} lines locally.`);
+    toast('Lyrics written locally with Qwen 3.5 0.8B!');
+  } catch (err) {
+    if (err.name !== 'AbortError' && err.message !== 'Cancelled') {
+      log(`[Lyrics ERROR] ${err.message}`);
+      toast(`Lyric error: ${err.message}`);
+    }
+  } finally {
+    lyricBusy = false;
+    lyricAbort = null;
+    if (lyricWorker) {
+      try { lyricWorker.terminate(); } catch {}
+      lyricWorker = null;
+    }
+    autoLyricsBtn.classList.remove('busy');
+    autoLyricsBtn.textContent = '✦ Write Lyrics';
+    lyricAiBar.hidden = true;
+  }
+}
+
+autoLyricsBtn.addEventListener('click', generateLocalLyrics);
 queueSongBtn.addEventListener('click', enqueueSong);
 seeAllBtn.addEventListener('click', () => setView('library'));
 emptyCreateBtn.addEventListener('click', () => setView('studio'));

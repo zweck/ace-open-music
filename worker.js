@@ -4,6 +4,7 @@ const ALLOWED_FILES = new Set([
   'lm-Q4_K_M.gguf',
   'dit-Q4_K.gguf',
   'audio-decoder-f16.gguf',
+  'qwen3.5-0.8b-Q4_K_M.gguf',
 ]);
 
 export default {

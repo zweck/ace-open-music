@@ -26,6 +26,14 @@ export const MODEL_FILES = [
 
 export const TOTAL_MODEL_BYTES = MODEL_FILES.reduce((a, m) => a + m.size, 0);
 
+// Optional on-demand local lyric writer (Qwen 3.5 0.8B · Q4_K_M, ~508 MiB)
+export const LYRIC_MODEL_FILE = {
+  key: 'lyric',
+  name: 'qwen3.5-0.8b-Q4_K_M.gguf',
+  label: 'Lyric Writer (Qwen 3.5 0.8B · Q4_K_M)',
+  size: 532517120,
+};
+
 export function getPrimaryModelBase() {
   const qs = new URLSearchParams(location.search);
   const custom = qs.get('models');
@@ -78,7 +86,27 @@ export async function clearCache() {
   } catch {}
 }
 
-export function ensureAllModels(onProgress, signal) {
+export async function inspectLyricModel() {
+  if (!navigator.storage?.getDirectory) {
+    return { supported: false, cached: false, bytes: 0, total: LYRIC_MODEL_FILE.size };
+  }
+  const dir = await getModelsDir();
+  try {
+    const fh = await dir.getFileHandle(LYRIC_MODEL_FILE.name);
+    const file = await fh.getFile();
+    if (file.size === LYRIC_MODEL_FILE.size) {
+      return { supported: true, cached: true, bytes: file.size, total: LYRIC_MODEL_FILE.size };
+    }
+  } catch {}
+  let partSize = 0;
+  try {
+    const pf = await (await dir.getFileHandle(`${LYRIC_MODEL_FILE.name}.part`)).getFile();
+    partSize = Math.min(pf.size, LYRIC_MODEL_FILE.size);
+  } catch {}
+  return { supported: true, cached: false, bytes: partSize, total: LYRIC_MODEL_FILE.size };
+}
+
+function downloadFilesViaWorker(files, totalSize, onProgress, signal) {
   if (navigator.storage?.persist) {
     navigator.storage.persist().catch(() => {});
   }
@@ -121,10 +149,18 @@ export function ensureAllModels(onProgress, signal) {
 
     worker.postMessage({
       type: 'download',
-      files: MODEL_FILES,
+      files,
       primaryBase: getPrimaryModelBase(),
       fallbackBase: HF_FALLBACK_BASE,
-      totalSize: TOTAL_MODEL_BYTES,
+      totalSize,
     });
   });
+}
+
+export function ensureAllModels(onProgress, signal) {
+  return downloadFilesViaWorker(MODEL_FILES, TOTAL_MODEL_BYTES, onProgress, signal);
+}
+
+export function ensureLyricModel(onProgress, signal) {
+  return downloadFilesViaWorker([LYRIC_MODEL_FILE], LYRIC_MODEL_FILE.size, onProgress, signal);
 }

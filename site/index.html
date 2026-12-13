@@ -174,10 +174,20 @@
             <div class="compose-col">
               <label class="field field-grow">
                 <div class="field-top">
-                  <span class="field-lbl">Lyrics <span class="dim">(leave empty for instrumental)</span></span>
-                  <button class="link-mini" id="clearLyricsBtn" type="button">Clear</button>
+                  <span class="field-lbl">Lyrics <span class="dim">(or type a topic &amp; click Write)</span></span>
+                  <div class="field-actions">
+                    <button class="btn-ai-mini" id="autoLyricsBtn" type="button" title="Generate lyrics locally with Qwen 3.5 0.8B (~508 MB on-demand)">✦ Write Lyrics</button>
+                    <button class="link-mini" id="clearLyricsBtn" type="button">Clear</button>
+                  </div>
                 </div>
-                <textarea id="lyricsInput" rows="9" placeholder="[Verse 1]&#10;Write your verse…&#10;&#10;[Chorus]&#10;Write the hook…"></textarea>
+                <div class="lyric-ai-bar" id="lyricAiBar" hidden>
+                  <div class="lyric-ai-row">
+                    <span id="lyricAiText">Preparing Qwen 3.5 0.8B…</span>
+                    <span id="lyricAiPct"></span>
+                  </div>
+                  <div class="thin-bar"><div class="thin-fill" id="lyricAiFill"></div></div>
+                </div>
+                <textarea id="lyricsInput" rows="9" placeholder="[Verse 1]&#10;Write lyrics, type a 1-line idea &amp; click ✦ Write Lyrics, or leave empty for instrumental…"></textarea>
               </label>
             </div>
           </div>
