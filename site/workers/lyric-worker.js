@@ -91,7 +91,7 @@ self.onmessage = async (ev) => {
     const file = await fh.getFile();
 
     M = await createAceLm({
-      locateFile: (p) => new URL(`../wasm/${p}?v=6`, import.meta.url).href,
+      locateFile: (p) => new URL(`../wasm/${p}?v=8`, import.meta.url).href,
       print: (s) => self.postMessage({ type: 'log', text: `[Lyrics] ${s}` }),
       printErr: (s) => self.postMessage({ type: 'log', text: `[Lyrics] ${s}` }),
     });
