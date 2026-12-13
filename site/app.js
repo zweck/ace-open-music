@@ -1315,6 +1315,7 @@ async function processQueue() {
             seed: job.seed,
             steps: job.steps,
             ditFile: ditSpec.name,
+            mobileMode: activeProfileId === 'mobile' || isMobileGpu,
           },
           (m) => {
             if (m.type === 'log') log(m.text);

@@ -44,7 +44,7 @@ self.onmessage = async (ev) => {
   let M = null;
 
   try {
-    const { musicTokens, promptIds, lyricIds, seed, steps, ditFile } = msg;
+    const { musicTokens, promptIds, lyricIds, seed, steps, ditFile, mobileMode } = msg;
     const ditName = ditFile || 'dit-Q4_K.gguf';
     const totalFrames = musicTokens.length;
     if (totalFrames < 16) throw new Error('Too few music tokens generated');
@@ -85,11 +85,11 @@ self.onmessage = async (ev) => {
     await encodeIds(false, promptIds);
     await encodeIds(true, lyricIds);
 
-    // Windowed DiT generation (window=768, stride=512, overlap=256, redo=16)
-    const WINDOW = 768;
-    const STRIDE = 512;
-    const OVERLAP = 256;
-    const REDO = 16;
+    // Windowed DiT generation: smaller windows on mobile GPUs prevent VRAM/TDR VK_ERROR_DEVICE_LOST
+    const WINDOW  = mobileMode ? 160 : 768;
+    const STRIDE  = mobileMode ? 112 : 512;
+    const OVERLAP = mobileMode ? 48  : 256;
+    const REDO    = mobileMode ? 8   : 16;
 
     const windows = [];
     if (totalFrames <= WINDOW) {

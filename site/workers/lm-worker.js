@@ -128,7 +128,7 @@ self.onmessage = async (ev) => {
     const modelPath = `/models/${modelName}`;
     const pathPtr = allocStr(M, modelPath);
     const nCtx = mobileMode
-      ? Math.min(1536, Math.max(768, Math.ceil(duration * 25) + 320))
+      ? Math.min(2048, Math.max(1408, Math.ceil(duration * 25) + 640))
       : Math.min(8192, Math.max(2048, Math.ceil(duration * 25) + 1200));
     const effLoopDepth = mobileMode ? 1 : (loopDepth || 2);
     const initResPtr = await M._lm_init(BigInt(pathPtr), nCtx, effLoopDepth);
