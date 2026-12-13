@@ -81,6 +81,7 @@ const sidebarDlBar = $('sidebarDlBar');
 const sidebarDlFill = $('sidebarDlFill');
 const openModelsBtn = $('openModelsBtn');
 const quickDownloadBtn = $('quickDownloadBtn');
+const installAppBtn = $('installAppBtn');
 const dlModelsQueueBtn = $('dlModelsQueueBtn');
 const clearCacheBtn = $('clearCacheBtn');
 const dlCard = $('dlCard');
@@ -777,6 +778,10 @@ function updateMediaSession(t) {
     title: t.title,
     artist: 'AOM · ACE Open Music',
     album: 'Local WebGPU Library',
+    artwork: [
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
   });
   navigator.mediaSession.setActionHandler('play', () => audioEl.play().catch(() => {}));
   navigator.mediaSession.setActionHandler('pause', () => audioEl.pause());
@@ -1462,7 +1467,91 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'Escape') { npOverlay.hidden = true; closeModal(); }
 });
 
+// PWA Service Worker & Install Flow
+let deferredInstallPrompt = null;
+
+function isStandaloneMode() {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function isIosSafari() {
+  const ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+}
+
+function initPWA() {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker
+        .register('./sw.js', { scope: './' })
+        .then((reg) => {
+          reg.addEventListener('updatefound', () => {
+            const nw = reg.installing;
+            if (!nw) return;
+            nw.addEventListener('statechange', () => {
+              if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+                toast('AOM updated — reload to use latest version');
+              }
+            });
+          });
+        })
+        .catch(() => {});
+    });
+  }
+
+  if (isStandaloneMode()) {
+    installAppBtn.hidden = true;
+    return;
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    installAppBtn.hidden = false;
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    installAppBtn.hidden = true;
+    toast('AOM installed!');
+  });
+
+  if (isIosSafari()) {
+    installAppBtn.hidden = false;
+  }
+
+  installAppBtn.addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+      deferredInstallPrompt = null;
+      if (choice?.outcome === 'accepted') {
+        installAppBtn.hidden = true;
+      }
+      return;
+    }
+    if (isIosSafari()) {
+      const box = document.createElement('div');
+      box.style.cssText = 'display:grid;gap:12px;font-size:13.5px;line-height:1.5;color:rgba(255,255,255,0.85)';
+      box.innerHTML = `
+        <p style="margin:0">Install <strong>AOM</strong> on your Home Screen for full-screen standalone playback and offline access:</p>
+        <ol style="margin:0;padding-left:20px;display:grid;gap:6px">
+          <li>Tap the <strong>Share</strong> icon in Safari's toolbar.</li>
+          <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+          <li>Tap <strong>Add</strong> in the top right.</li>
+        </ol>
+      `;
+      openModal('Install AOM App', box);
+    }
+  });
+}
+
 async function boot() {
+  initPWA();
+
   const prefs = loadPrefs();
   if (typeof prefs.volume === 'number') {
     audioEl.volume = prefs.volume;
@@ -1482,6 +1571,12 @@ async function boot() {
   updatePlayerChrome();
   detectHardware();
   refreshCacheUI();
+
+  // Handle PWA shortcut deep-links (e.g. /?view=library or /?view=queue)
+  const startView = new URLSearchParams(location.search).get('view');
+  if (startView && ['studio', 'library', 'queue', 'liked'].includes(startView)) {
+    setView(startView);
+  }
 }
 
 boot();

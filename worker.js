@@ -55,7 +55,26 @@ export default {
       });
     }
 
-    // Serve static app assets
-    return env.ASSETS.fetch(request);
+    // Serve static app assets with PWA-friendly headers
+    const assetRes = await env.ASSETS.fetch(request);
+    if (url.pathname === '/sw.js' || url.pathname === '/manifest.webmanifest' || url.pathname.endsWith('.wasm')) {
+      const headers = new Headers(assetRes.headers);
+      if (url.pathname === '/sw.js') {
+        headers.set('content-type', 'text/javascript; charset=utf-8');
+        headers.set('cache-control', 'no-cache, no-store, must-revalidate');
+      } else if (url.pathname === '/manifest.webmanifest') {
+        headers.set('content-type', 'application/manifest+json; charset=utf-8');
+        headers.set('cache-control', 'public, max-age=3600');
+      } else if (url.pathname.endsWith('.wasm')) {
+        headers.set('content-type', 'application/wasm');
+        headers.set('cache-control', 'public, max-age=86400');
+      }
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers,
+      });
+    }
+    return assetRes;
   },
 };

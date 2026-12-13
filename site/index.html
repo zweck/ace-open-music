@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#050507">
+<meta name="description" content="Free, 100% local WebGPU AI music studio and library powered by ACE Music V1 Flash.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AOM">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
 <title>AOM — ACE Open Music · Local WebGPU Studio</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
@@ -98,6 +107,10 @@
           <button class="live-chip" id="liveJobPill" type="button" hidden>
             <span class="spin"></span>
             <span id="liveJobText">Rendering…</span>
+          </button>
+          <button class="install-chip" id="installAppBtn" type="button" hidden title="Install AOM as an app">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
+            <span>Install App</span>
           </button>
           <button class="chip-btn" id="quickDownloadBtn" type="button" hidden>Download Models</button>
         </div>

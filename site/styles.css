@@ -501,6 +501,36 @@ html, body {
 }
 .chip-btn:hover { transform: scale(1.04); }
 
+.install-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(18, 18, 28, 0.78);
+  color: #fff;
+  padding: 7px 13px;
+  font: 700 12px/1 inherit;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  transition: transform 0.14s, background 0.16s, border-color 0.16s;
+}
+.install-chip svg { width: 14px; height: 14px; fill: currentColor; }
+.install-chip:hover {
+  transform: scale(1.03);
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+.install-chip[hidden] { display: none; }
+
+/* Standalone PWA safe-area adjustments */
+@media (display-mode: standalone) {
+  body {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
 /* Views */
 .view { display: none; animation: view-in 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
 .view.active { display: block; }
