@@ -339,7 +339,11 @@ async function detectHardware() {
     webgpuReady = true;
     hwDot.className = 'dot ok';
     hwText.textContent = name;
-    log(`WebGPU ready: ${name} (maxBufferSize=${fmtBytes(adapter.limits?.maxBufferSize || 0)})`);
+    const feats = adapter.features ? [...adapter.features] : [];
+    const safeMode = !((adapter.limits?.maxBufferSize || 0) > (2 * 1024 ** 3) && (info.vendor === 'nvidia' || info.vendor === 'amd'));
+    log(
+      `WebGPU ready: ${name} (vendor=${info.vendor || '?'} arch=${info.architecture || '?'} maxBuf=${fmtBytes(adapter.limits?.maxBufferSize || 0)} sg=${info.subgroupMinSize || '?'}-${info.subgroupMaxSize || '?'} f16=${feats.includes('shader-f16')} mode=${safeMode ? 'safe-compat' : 'fast-discrete'})`
+    );
   } catch (err) {
     hwDot.className = 'dot err';
     hwText.textContent = `GPU error: ${err.message}`;
@@ -1489,7 +1493,9 @@ async function generateLocalLyrics() {
       lyricWorker = w;
       w.onmessage = (ev) => {
         const m = ev.data;
-        if (m.type === 'status') {
+        if (m.type === 'log') {
+          log(m.text);
+        } else if (m.type === 'status') {
           lyricAiText.textContent = m.message;
         } else if (m.type === 'load_progress') {
           const pct = Math.round(m.progress * 30);

@@ -51,6 +51,7 @@ self.onmessage = async (ev) => {
     const decFile = await (await dir.getFileHandle('audio-decoder-f16.gguf')).getFile();
 
     M = await createAceAudio({
+      locateFile: (p) => new URL(`../wasm/${p}?v=5`, import.meta.url).href,
       print: (s) => self.postMessage({ type: 'log', text: s }),
       printErr: (s) => self.postMessage({ type: 'log', text: s }),
     });

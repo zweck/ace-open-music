@@ -2,7 +2,7 @@
 // Caches the app shell, workers, icons, and WASM engines for full offline playback & generation
 // once weights are stored in OPFS. Strictly bypasses /models/* and Range streams!
 
-const CACHE_VERSION = 'aom-pwa-v4';
+const CACHE_VERSION = 'aom-pwa-v5';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
