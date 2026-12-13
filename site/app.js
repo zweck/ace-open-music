@@ -1,4 +1,4 @@
-// app.js: AOM (ACE Open Music) — Spotify-style local WebGPU music studio with async render queue & IndexedDB library
+// app.js: AOM (ACE Open Music) — Modern Spotify-style local WebGPU studio with grain, adaptive vibrance, IndexedDB library & async queue
 import {
   TOTAL_MODEL_BYTES,
   inspectCache,
@@ -23,6 +23,8 @@ import {
 const PRESETS = [
   {
     label: 'Linkin Park Rock',
+    bpmHint: '110 BPM · Nu-Metal',
+    bg: 'linear-gradient(135deg, #e11d48 0%, #ea580c 58%, #f59e0b 100%)',
     title: 'Break the Chain',
     caption:
       '2000s alternative rock and nu-metal in the style of Linkin Park: moody piano intro, drop-D power chord guitars, punchy hip-hop groove rock drums, emotional soaring clean male rock vocals on the chorus, 110 BPM, polished studio mix',
@@ -31,20 +33,26 @@ const PRESETS = [
   },
   {
     label: 'Cyberpunk Synth',
+    bpmHint: '124 BPM · Synthwave',
+    bg: 'linear-gradient(135deg, #06b6d4 0%, #6366f1 55%, #ec4899 100%)',
     title: 'Neon Horizon',
     caption:
       'driving dark cyberpunk synthwave instrumental: pulsing analog bassline, shimmering arpeggiators, punchy 80s gated snare, soaring lead synth melody, 124 BPM',
     lyrics: '',
   },
   {
-    label: 'Lo-Fi Chill',
+    label: 'Lo-Fi Velvet',
+    bpmHint: '82 BPM · Chillhop',
+    bg: 'linear-gradient(135deg, #7c3aed 0%, #db2777 60%, #fb7185 100%)',
     title: 'Rainy Coffee',
     caption:
       'warm dusty lo-fi hip-hop instrumental: Rhodes electric piano chords, vinyl crackle, soft brushed snare, mellow upright bass, late night rain mood, 82 BPM',
     lyrics: '',
   },
   {
-    label: 'Heavy Metal',
+    label: 'Heavy Metalcore',
+    bpmHint: '150 BPM · Metal',
+    bg: 'linear-gradient(135deg, #991b1b 0%, #dc2626 52%, #f97316 100%)',
     title: 'Iron Sky',
     caption:
       'modern heavy metalcore: downtuned guitars, chugging riffs, double-kick drums, aggressive shouted verses and huge melodic chorus, 150 BPM, raw studio production',
@@ -53,6 +61,8 @@ const PRESETS = [
   },
   {
     label: 'Acoustic Folk',
+    bpmHint: '94 BPM · Indie',
+    bg: 'linear-gradient(135deg, #059669 0%, #0d9488 52%, #eab308 100%)',
     title: 'Golden Hours',
     caption:
       'warm indie acoustic folk ballad: fingerpicked steel-string guitar, gentle cello swell, intimate warm female vocal, campfire storytelling mood, 94 BPM',
@@ -63,7 +73,6 @@ const PRESETS = [
 
 const $ = (id) => document.getElementById(id);
 
-// Elements
 const audioEl = $('audioEl');
 const hwDot = $('hwDot');
 const hwText = $('hwText');
@@ -79,6 +88,7 @@ const dlTitle = $('dlTitle');
 const dlPct = $('dlPct');
 const dlFill = $('dlFill');
 const dlSub = $('dlSub');
+const cancelDlBtn = $('cancelDlBtn');
 
 const navLibraryCount = $('navLibraryCount');
 const navLikedCount = $('navLikedCount');
@@ -107,6 +117,7 @@ const recentGrid = $('recentGrid');
 const seeAllBtn = $('seeAllBtn');
 
 // Library / Collection
+const collectionHero = $('collectionHero');
 const collectionArt = $('collectionArt');
 const collectionType = $('collectionType');
 const collectionTitle = $('collectionTitle');
@@ -114,6 +125,7 @@ const collectionMeta = $('collectionMeta');
 const playCollectionBtn = $('playCollectionBtn');
 const shuffleCollectionBtn = $('shuffleCollectionBtn');
 const deletePlaylistBtn = $('deletePlaylistBtn');
+const trackTableHead = $('trackTableHead');
 const trackList = $('trackList');
 const emptyLibrary = $('emptyLibrary');
 const emptyTitle = $('emptyTitle');
@@ -125,7 +137,19 @@ const queueList = $('queueList');
 const emptyQueue = $('emptyQueue');
 const logPre = $('logPre');
 
-// Player
+// Right Sidebar Now Playing
+const expandNpBtn = $('expandNpBtn');
+const sideCover = $('sideCover');
+const sideCoverEmpty = $('sideCoverEmpty');
+const sideTitle = $('sideTitle');
+const sideSub = $('sideSub');
+const sideLikeBtn = $('sideLikeBtn');
+const sideTags = $('sideTags');
+const sideLyrics = $('sideLyrics');
+const sideQueueWrap = $('sideQueueWrap');
+const sideQueueMini = $('sideQueueMini');
+
+// Bottom Player
 const playerBar = $('playerBar');
 const playerNowTrigger = $('playerNowTrigger');
 const playerCover = $('playerCover');
@@ -147,7 +171,7 @@ const lyricsDrawerBtn = $('lyricsDrawerBtn');
 const playerDownloadBtn = $('playerDownloadBtn');
 const volSlider = $('volSlider');
 
-// Now Playing Overlay
+// Fullscreen Now Playing Overlay
 const npOverlay = $('npOverlay');
 const npBackdrop = $('npBackdrop');
 const closeNpBtn = $('closeNpBtn');
@@ -168,22 +192,20 @@ const toastStack = $('toastStack');
 const ICON_PLAY = '<path d="M8 5.14v14l11-7-11-7z"/>';
 const ICON_PAUSE = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
 
-// App State
+// State
 let webgpuReady = false;
 let tracks = [];
 let playlists = [];
-let currentView = 'studio'; // 'studio' | 'library' | 'liked' | 'playlist:<id>' | 'queue'
+let currentView = 'studio';
 let searchQuery = '';
 
-// Player State
-let playQueue = []; // array of track IDs
+let playQueue = [];
 let playQueueIdx = -1;
 let currentTrackId = null;
 let currentObjectUrl = null;
 let shuffleOn = false;
-let repeatMode = 'off'; // 'off' | 'all' | 'one'
+let repeatMode = 'off';
 
-// Async Render Queue State
 const renderQueue = [];
 let isProcessingQueue = false;
 let activeWorker = null;
@@ -191,14 +213,12 @@ let activeAbort = null;
 let isDownloading = false;
 let wakeLock = null;
 
-// Optional Web Audio visualizer for Now Playing
 let audioCtx = null;
 let analyser = null;
 let visRaf = null;
 
-// Helpers
 function uid() {
-  return (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`);
+  return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
 function fmtBytes(b) {
@@ -234,7 +254,7 @@ function toast(text, actionLabel = null, onAction = null) {
   el.innerHTML = `<span>${esc(text)}</span>`;
   if (actionLabel && onAction) {
     const btn = document.createElement('button');
-    btn.className = 'btn btn-vibrant btn-sm';
+    btn.className = 'btn-primary-glow sm';
     btn.textContent = actionLabel;
     btn.onclick = () => {
       onAction();
@@ -244,6 +264,12 @@ function toast(text, actionLabel = null, onAction = null) {
   }
   toastStack.appendChild(el);
   setTimeout(() => el.remove(), actionLabel ? 7000 : 3800);
+}
+
+function setAmbientWash(c1, c2, c3) {
+  document.documentElement.style.setProperty('--wash-1', c1 || '#ff2a85');
+  document.documentElement.style.setProperty('--wash-2', c2 || '#7c3aed');
+  document.documentElement.style.setProperty('--wash-3', c3 || '#ff6238');
 }
 
 function encodeWav(interleavedFloat32, sampleRate = 48000, channels = 2) {
@@ -282,30 +308,30 @@ function encodeWav(interleavedFloat32, sampleRate = 48000, channels = 2) {
 async function detectHardware() {
   const hasJspi = typeof WebAssembly !== 'undefined' && typeof WebAssembly.Suspending === 'function';
   if (!navigator.gpu) {
-    hwDot.className = 'status-dot err';
+    hwDot.className = 'dot err';
     hwText.textContent = 'WebGPU unavailable';
     return;
   }
   try {
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) {
-      hwDot.className = 'status-dot err';
+      hwDot.className = 'dot err';
       hwText.textContent = 'No GPU adapter';
       return;
     }
     const info = adapter.info || {};
     const name = info.description || info.device || info.architecture || info.vendor || 'WebGPU Ready';
     if (!hasJspi) {
-      hwDot.className = 'status-dot err';
+      hwDot.className = 'dot err';
       hwText.textContent = 'Missing WASM JSPI';
       return;
     }
     webgpuReady = true;
-    hwDot.className = 'status-dot ok';
+    hwDot.className = 'dot ok';
     hwText.textContent = name;
     log(`WebGPU ready: ${name} (maxBufferSize=${fmtBytes(adapter.limits?.maxBufferSize || 0)})`);
   } catch (err) {
-    hwDot.className = 'status-dot err';
+    hwDot.className = 'dot err';
     hwText.textContent = `GPU error: ${err.message}`;
   }
 }
@@ -317,16 +343,18 @@ async function refreshCacheUI() {
     return st;
   }
   if (st.ready) {
-    cacheMiniText.textContent = `Models ready · ${fmtBytes(st.cachedBytes)}`;
+    cacheMiniText.textContent = `Ready · ${fmtBytes(st.cachedBytes)}`;
     quickDownloadBtn.hidden = true;
     clearCacheBtn.hidden = false;
-    dlModelsQueueBtn.textContent = 'Models Verified (3.66 GB)';
+    dlModelsQueueBtn.textContent = 'Models Cached (3.66 GB)';
     dlModelsQueueBtn.disabled = true;
   } else {
+    const partial = st.cachedBytes > 0;
     cacheMiniText.textContent = `${fmtBytes(st.cachedBytes)} / ${fmtBytes(TOTAL_MODEL_BYTES)}`;
     quickDownloadBtn.hidden = false;
-    clearCacheBtn.hidden = st.cachedBytes === 0;
-    dlModelsQueueBtn.textContent = 'Download Models (3.66 GB)';
+    quickDownloadBtn.textContent = partial ? 'Resume Download' : 'Download Models';
+    clearCacheBtn.hidden = !partial;
+    dlModelsQueueBtn.textContent = partial ? `Resume Download (${fmtBytes(TOTAL_MODEL_BYTES - st.cachedBytes)} left)` : 'Download Models (3.66 GB)';
     dlModelsQueueBtn.disabled = false;
   }
   return st;
@@ -355,8 +383,17 @@ async function ensureModelsWithUI() {
       dlSub.textContent = `${fmtBytes(p.totalDone)} / ${fmtBytes(p.totalSize)}${speed}`;
       cacheMiniText.textContent = `Downloading ${pct.toFixed(0)}%`;
     }, activeAbort.signal);
-    log('All 3 quantized GGUF models cached in OPFS.');
-    toast('Models cached locally — ready for offline generation!');
+    log('All 3 quantized GGUF models verified in OPFS.');
+    toast('Models cached locally — works offline!');
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      log('Model download paused (progress saved in OPFS for resume).');
+      toast('Download paused — click Resume anytime');
+    } else {
+      log(`Download error: ${err.message}`);
+      toast(`Download failed: ${err.message}`);
+    }
+    throw err;
   } finally {
     isDownloading = false;
     activeAbort = null;
@@ -370,10 +407,10 @@ async function ensureModelsWithUI() {
 // Navigation
 function setView(view) {
   currentView = view;
-  document.querySelectorAll('.nav-item, .mob-tab').forEach((el) => {
+  document.querySelectorAll('.rail-btn, .lib-row[data-view], .mob-tab').forEach((el) => {
     el.classList.toggle('active', el.dataset.view === view);
   });
-  document.querySelectorAll('.pl-link').forEach((el) => {
+  document.querySelectorAll('.lib-row[data-pl-id]').forEach((el) => {
     el.classList.toggle('active', `playlist:${el.dataset.plId}` === view);
   });
 
@@ -387,7 +424,7 @@ function setView(view) {
   if (view === 'studio') renderRecentShelf();
 }
 
-// Library & Playlists Rendering
+// Library & Playlists
 function getActiveCollectionTracks() {
   let list = tracks;
   if (currentView === 'liked') {
@@ -395,8 +432,8 @@ function getActiveCollectionTracks() {
   } else if (currentView.startsWith('playlist:')) {
     const plId = currentView.slice('playlist:'.length);
     const pl = playlists.find((p) => p.id === plId);
-    const idSet = new Map(tracks.map((t) => [t.id, t]));
-    list = (pl?.trackIds || []).map((id) => idSet.get(id)).filter(Boolean);
+    const idMap = new Map(tracks.map((t) => [t.id, t]));
+    list = (pl?.trackIds || []).map((id) => idMap.get(id)).filter(Boolean);
   }
   const q = searchQuery.trim().toLowerCase();
   if (q) {
@@ -413,29 +450,29 @@ function getActiveCollectionTracks() {
 function updateCounts() {
   navLibraryCount.textContent = String(tracks.length);
   navLikedCount.textContent = String(tracks.filter((t) => t.liked).length);
-  const pendingCount = renderQueue.filter((j) => j.status === 'queued' || j.status === 'running').length;
-  navQueueCount.textContent = String(pendingCount);
-  navQueueCount.hidden = pendingCount === 0;
-  mobQueueBadge.textContent = pendingCount > 0 ? `(${pendingCount})` : '';
-  mobQueueBadge.hidden = pendingCount === 0;
+  const pending = renderQueue.filter((j) => j.status === 'queued' || j.status === 'running').length;
+  navQueueCount.textContent = String(pending);
+  navQueueCount.hidden = pending === 0;
+  mobQueueBadge.textContent = pending > 0 ? `(${pending})` : '';
+  mobQueueBadge.hidden = pending === 0;
 }
 
 function renderPlaylistSidebar() {
   playlistNav.innerHTML = '';
-  if (!playlists.length) {
-    const hint = document.createElement('div');
-    hint.className = 'muted';
-    hint.style.cssText = 'font-size:12px;padding:6px 10px;';
-    hint.textContent = 'Create your first playlist +';
-    playlistNav.appendChild(hint);
-    return;
-  }
   for (const pl of playlists) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'pl-link' + (currentView === `playlist:${pl.id}` ? ' active' : '');
+    btn.className = 'lib-row' + (currentView === `playlist:${pl.id}` ? ' active' : '');
     btn.dataset.plId = pl.id;
-    btn.innerHTML = `<span class="pl-dot" style="background:${esc(pl.color || '#ff2e93')}"></span><span class="pl-name">${esc(pl.name)}</span><span class="muted" style="font-size:11px">${pl.trackIds.length}</span>`;
+    btn.innerHTML = `
+      <div class="lib-thumb textured" style="background:linear-gradient(135deg, ${esc(pl.color || '#ff2a85')} 0%, #3b0764 100%)">
+        <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
+      </div>
+      <div class="lib-meta">
+        <div class="lib-name">${esc(pl.name)}</div>
+        <div class="lib-sub">Playlist · ${pl.trackIds.length} songs</div>
+      </div>
+    `;
     btn.onclick = () => setView(`playlist:${pl.id}`);
     playlistNav.appendChild(btn);
   }
@@ -448,14 +485,15 @@ function renderRecentShelf() {
   }
   recentShelf.hidden = false;
   recentGrid.innerHTML = '';
-  for (const t of tracks.slice(0, 6)) {
+  for (const t of tracks.slice(0, 8)) {
+    const playingThis = currentTrackId === t.id && !audioEl.paused;
     const card = document.createElement('div');
-    const isPlayingThis = currentTrackId === t.id && !audioEl.paused;
-    card.className = 'album-card' + (isPlayingThis ? ' is-playing' : '');
+    card.className = 'album-card' + (playingThis ? ' is-playing' : '');
     card.innerHTML = `
-      <div class="album-art" style="background:${coverStyle(t.cover)}">
-        <button class="card-play-fab" type="button" aria-label="Play ${esc(t.title)}">
-          <svg viewBox="0 0 24 24">${isPlayingThis ? ICON_PAUSE : ICON_PLAY}</svg>
+      <div class="album-art textured" style="background:${coverStyle(t.cover)}">
+        <div class="vinyl-sheen"></div>
+        <button class="card-fab" type="button" aria-label="Play ${esc(t.title)}">
+          <svg viewBox="0 0 24 24">${playingThis ? ICON_PAUSE : ICON_PLAY}</svg>
         </button>
       </div>
       <div class="album-title">${esc(t.title)}</div>
@@ -475,19 +513,22 @@ function renderCollectionView() {
   const pl = isPlaylist ? playlists.find((p) => p.id === currentView.slice('playlist:'.length)) : null;
 
   if (currentView === 'liked') {
-    collectionType.textContent = 'FAVORITES';
+    collectionType.textContent = 'PLAYLIST';
     collectionTitle.textContent = 'Liked Songs';
-    collectionArt.style.background = 'linear-gradient(135deg, #ff2e93 0%, #8b5cf6 100%)';
+    collectionArt.style.background = 'linear-gradient(135deg, #4f46e5 0%, #ec4899 55%, #fb923c 100%)';
+    collectionHero.style.background = 'linear-gradient(135deg, rgba(236,72,153,0.45) 0%, rgba(79,70,229,0.38) 55%, rgba(16,16,22,0.88) 100%)';
     deletePlaylistBtn.hidden = true;
   } else if (pl) {
     collectionType.textContent = 'PLAYLIST';
     collectionTitle.textContent = pl.name;
-    collectionArt.style.background = `linear-gradient(135deg, ${pl.color || '#00f0ff'} 0%, #8b5cf6 100%)`;
+    collectionArt.style.background = `linear-gradient(135deg, ${pl.color || '#00e5ff'} 0%, #5b21b6 100%)`;
+    collectionHero.style.background = `linear-gradient(135deg, ${pl.color || '#00e5ff'}55 0%, rgba(124,58,237,0.32) 55%, rgba(16,16,22,0.88) 100%)`;
     deletePlaylistBtn.hidden = false;
   } else {
     collectionType.textContent = 'LOCAL LIBRARY';
-    collectionTitle.textContent = 'Your Library';
-    collectionArt.style.background = 'linear-gradient(135deg, #00f0ff 0%, #8b5cf6 52%, #ff2e93 100%)';
+    collectionTitle.textContent = 'All Songs';
+    collectionArt.style.background = 'linear-gradient(135deg, #00e5ff 0%, #7c3aed 52%, #ff2a85 100%)';
+    collectionHero.style.background = 'linear-gradient(135deg, rgba(124,58,237,0.42) 0%, rgba(255,42,133,0.3) 55%, rgba(16,16,22,0.88) 100%)';
     deletePlaylistBtn.hidden = true;
   }
 
@@ -496,29 +537,34 @@ function renderCollectionView() {
 
   trackList.innerHTML = '';
   if (!list.length) {
+    trackTableHead.hidden = true;
     emptyLibrary.hidden = false;
-    emptyTitle.textContent = searchQuery ? 'No matching songs' : currentView === 'liked' ? 'No liked songs yet' : 'No songs here yet';
+    emptyTitle.textContent = searchQuery ? 'No matching tracks' : currentView === 'liked' ? 'No liked songs yet' : 'Your library is waiting';
     emptySub.textContent = searchQuery
-      ? 'Try clearing your search filter.'
+      ? 'Try another search keyword.'
       : isPlaylist
-        ? 'Click the + button on any song in Your Library to add it to this playlist.'
-        : 'Head to Create Studio to generate your first local AI song — it saves automatically to your browser.';
+        ? 'Click the + icon on any track in All Songs to add it to this playlist.'
+        : 'Create your first song in the studio — every track saves locally in your browser with cover art & lyrics.';
     return;
   }
+  trackTableHead.hidden = false;
   emptyLibrary.hidden = true;
 
   list.forEach((t, idx) => {
     const isCur = currentTrackId === t.id;
     const row = document.createElement('div');
     row.className = 'track-row' + (isCur ? ' playing' : '');
-    const metaParts = [t.bpm ? `${t.bpm} BPM` : null, t.keyscale || null, t.quality || null].filter(Boolean).join(' · ');
+    const styleLine = [t.bpm ? `${t.bpm} BPM` : null, t.keyscale || null, t.caption].filter(Boolean).join(' · ');
     row.innerHTML = `
-      <div class="track-idx">${isCur && !audioEl.paused ? '♫' : idx + 1}</div>
-      <div class="track-thumb" style="background:${coverStyle(t.cover)}"></div>
-      <div class="track-info">
-        <div class="track-name">${esc(t.title)}</div>
-        <div class="track-sub">${esc(metaParts || t.caption)}</div>
+      <div class="track-num">${isCur && !audioEl.paused ? '♫' : idx + 1}</div>
+      <div class="track-main">
+        <div class="track-thumb textured" style="background:${coverStyle(t.cover)}"></div>
+        <div class="track-titles">
+          <div class="track-name">${esc(t.title)}</div>
+          <div class="track-artist">AOM Local · ${esc(t.quality || 'balanced')}</div>
+        </div>
       </div>
+      <div class="track-style">${esc(styleLine)}</div>
       <div class="track-dur">${fmtTime(t.duration)}</div>
       <div class="track-btns">
         <button class="icon-btn heart-btn ${t.liked ? 'liked' : ''}" data-act="like" title="Like" type="button">
@@ -545,13 +591,10 @@ function renderCollectionView() {
       }
       ev.stopPropagation();
       const act = btn.dataset.act;
-      if (act === 'like') {
-        await toggleLike(t.id);
-      } else if (act === 'pl') {
-        openAddToPlaylistModal(t.id);
-      } else if (act === 'dl') {
-        await downloadTrackWav(t);
-      } else if (act === 'del') {
+      if (act === 'like') await toggleLike(t.id);
+      else if (act === 'pl') openAddToPlaylistModal(t.id);
+      else if (act === 'dl') await downloadTrackWav(t);
+      else if (act === 'del') {
         if (pl) {
           pl.trackIds = pl.trackIds.filter((id) => id !== t.id);
           await savePlaylist(pl);
@@ -588,9 +631,7 @@ async function toggleLike(trackId) {
   await updateTrack(t);
   updateCounts();
   updatePlayerChrome();
-  if (currentView === 'library' || currentView === 'liked' || currentView.startsWith('playlist:')) {
-    renderCollectionView();
-  }
+  if (currentView !== 'studio' && currentView !== 'queue') renderCollectionView();
 }
 
 async function downloadTrackWav(track) {
@@ -607,7 +648,7 @@ async function downloadTrackWav(track) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-// Spotify-style Player Engine
+// Player Engine
 async function playFromList(ids, startTrackId, shuffle = false) {
   if (!ids.length) return;
   let order = [...ids];
@@ -633,6 +674,11 @@ async function loadAndPlayTrack(trackId) {
   if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
   currentObjectUrl = URL.createObjectURL(blob);
   currentTrackId = trackId;
+
+  // Morph ambient Spotify color wash to this track's vibrant palette!
+  if (track.cover) {
+    setAmbientWash(track.cover.c1, track.cover.c3, track.cover.c2);
+  }
 
   audioEl.src = currentObjectUrl;
   await audioEl.play().catch(() => {});
@@ -689,14 +735,23 @@ function updatePlayerChrome() {
 
   if (!t) {
     playerTitle.textContent = 'Nothing playing';
-    playerSub.textContent = 'Generate or pick a song from your library';
+    playerSub.textContent = 'AOM Local WebGPU Studio';
     playerCover.style.background = '';
     playerLikeBtn.hidden = true;
     playerDownloadBtn.hidden = true;
+
+    sideCover.style.background = '';
+    sideCoverEmpty.hidden = false;
+    sideTitle.textContent = 'Nothing playing';
+    sideSub.textContent = 'Pick or generate a song';
+    sideLikeBtn.hidden = true;
+    sideTags.innerHTML = '';
+    sideLyrics.textContent = 'Select a song to view its lyrics & prompt.';
     return;
   }
-  playerTitle.textContent = t.title;
+
   const subParts = [t.bpm ? `${t.bpm} BPM` : null, t.keyscale || null, fmtTime(t.duration)].filter(Boolean);
+  playerTitle.textContent = t.title;
   playerSub.textContent = subParts.join(' · ') || 'AOM Local Studio';
   playerCover.style.background = coverStyle(t.cover);
   playerLikeBtn.hidden = false;
@@ -704,6 +759,16 @@ function updatePlayerChrome() {
   playerDownloadBtn.hidden = false;
   playerDownloadBtn.href = currentObjectUrl || '#';
   playerDownloadBtn.download = `${(t.title || 'aom-track').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.wav`;
+
+  // Update Spotify Right Sidebar
+  sideCover.style.background = coverStyle(t.cover);
+  sideCoverEmpty.hidden = true;
+  sideTitle.textContent = t.title;
+  sideSub.textContent = 'AOM · Local WebGPU';
+  sideLikeBtn.hidden = false;
+  sideLikeBtn.classList.toggle('liked', !!t.liked);
+  sideTags.innerHTML = subParts.map((x) => `<span class="side-tag">${esc(x)}</span>`).join('');
+  sideLyrics.textContent = t.lyrics?.trim() ? t.lyrics : (t.caption || '[Instrumental Track]');
 }
 
 function updateMediaSession(t) {
@@ -719,7 +784,7 @@ function updateMediaSession(t) {
   navigator.mediaSession.setActionHandler('nexttrack', () => playNext(false));
 }
 
-// Now Playing Overlay + Live Radial Audio Visualizer
+// Now Playing Fullscreen Visualizer
 function ensureAnalyser() {
   if (analyser) return;
   try {
@@ -751,7 +816,6 @@ function drawNpVisualizer() {
     data = new Uint8Array(analyser.frequencyBinCount);
     analyser.getByteFrequencyData(data);
   }
-
   const t = performance.now() / 1000;
   const baseR = 92;
 
@@ -759,30 +823,22 @@ function drawNpVisualizer() {
     const angle = (i / bins) * Math.PI * 2 - Math.PI / 2;
     const raw = data ? data[i % data.length] / 255 : (Math.sin(t * 2.2 + i * 0.4) * 0.5 + 0.5) * 0.2;
     const len = 14 + raw * 82;
-    const x1 = cx + Math.cos(angle) * baseR;
-    const y1 = cy + Math.sin(angle) * baseR;
-    const x2 = cx + Math.cos(angle) * (baseR + len);
-    const y2 = cy + Math.sin(angle) * (baseR + len);
-
     ctx.strokeStyle = `rgba(255, 255, 255, ${(0.35 + raw * 0.65).toFixed(2)})`;
     ctx.lineWidth = 4.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
+    ctx.moveTo(cx + Math.cos(angle) * baseR, cy + Math.sin(angle) * baseR);
+    ctx.lineTo(cx + Math.cos(angle) * (baseR + len), cy + Math.sin(angle) * (baseR + len));
     ctx.stroke();
   }
-
-  // Vinyl center disc
   ctx.fillStyle = 'rgba(10, 7, 22, 0.55)';
   ctx.beginPath();
   ctx.arc(cx, cy, 42, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
   ctx.beginPath();
   ctx.arc(cx, cy, 8, 0, Math.PI * 2);
   ctx.fill();
-
   visRaf = requestAnimationFrame(drawNpVisualizer);
 }
 
@@ -790,14 +846,9 @@ function renderNowPlaying() {
   const t = tracks.find((x) => x.id === currentTrackId);
   if (!t) return;
   npCover.style.background = coverStyle(t.cover);
-  npBackdrop.style.background = `radial-gradient(circle at 30% 25%, ${t.cover?.c1 || '#ff2e93'}55, transparent 60%), radial-gradient(circle at 75% 80%, ${t.cover?.c3 || '#5b21b6'}66, transparent 60%), #080612`;
+  npBackdrop.style.background = `radial-gradient(circle at 28% 22%, ${t.cover?.c1 || '#ff2a85'}66, transparent 58%), radial-gradient(circle at 78% 82%, ${t.cover?.c3 || '#7c3aed'}66, transparent 60%), #09080f`;
   npTitle.textContent = t.title;
-  const tags = [
-    t.bpm ? `${t.bpm} BPM` : null,
-    t.keyscale || null,
-    fmtTime(t.duration),
-    t.quality ? `${t.quality} mode` : null,
-  ].filter(Boolean);
+  const tags = [t.bpm ? `${t.bpm} BPM` : null, t.keyscale || null, fmtTime(t.duration), t.quality ? `${t.quality}` : null].filter(Boolean);
   npTags.innerHTML = tags.map((x) => `<span class="np-tag">${esc(x)}</span>`).join('');
   npPrompt.textContent = t.caption || '';
   npLyrics.textContent = t.lyrics?.trim() ? t.lyrics : '[Instrumental Track]';
@@ -812,12 +863,11 @@ function openNowPlaying() {
   if (!visRaf) drawNpVisualizer();
 }
 
-// Modals (Create Playlist & Add to Playlist)
-function openModal(title, htmlOrEl) {
+// Modals
+function openModal(title, node) {
   modalTitle.textContent = title;
   modalBody.innerHTML = '';
-  if (typeof htmlOrEl === 'string') modalBody.innerHTML = htmlOrEl;
-  else modalBody.appendChild(htmlOrEl);
+  modalBody.appendChild(node);
   modalBackdrop.hidden = false;
 }
 
@@ -827,16 +877,16 @@ function closeModal() {
 
 function openCreatePlaylistModal(onCreated = null) {
   const wrap = document.createElement('div');
-  const colors = ['#ff2e93', '#00f0ff', '#ffb830', '#8b5cf6', '#22c55e', '#ff6b4a'];
+  const colors = ['#ff2a85', '#00e5ff', '#ffc42e', '#7c3aed', '#1ed760', '#ff6238'];
   const pick = colors[playlists.length % colors.length];
   wrap.innerHTML = `
     <label class="field">
-      <span class="field-label">Playlist Name</span>
+      <span class="field-lbl">Playlist Name</span>
       <input id="newPlInput" type="text" placeholder="e.g. Late Night Synthwave">
     </label>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
-      <button class="btn btn-glass btn-sm" id="plCancelBtn" type="button">Cancel</button>
-      <button class="btn btn-vibrant btn-sm" id="plSaveBtn" type="button">Create</button>
+      <button class="btn-outline" id="plCancelBtn" type="button">Cancel</button>
+      <button class="btn-primary-glow sm" id="plSaveBtn" type="button">Create</button>
     </div>
   `;
   openModal('New Playlist', wrap);
@@ -862,13 +912,12 @@ function openAddToPlaylistModal(trackId) {
   const wrap = document.createElement('div');
   const list = document.createElement('div');
   list.className = 'modal-pl-list';
-
   for (const pl of playlists) {
     const has = pl.trackIds.includes(trackId);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'modal-pl-item';
-    btn.innerHTML = `<span>${esc(pl.name)}</span><span style="color:${has ? '#22c55e' : 'var(--cyan)'}">${has ? '✓ Added' : '+ Add'}</span>`;
+    btn.innerHTML = `<span>${esc(pl.name)}</span><span style="color:${has ? 'var(--lime)' : 'var(--cyan)'}">${has ? '✓ Added' : '+ Add'}</span>`;
     btn.onclick = async () => {
       if (has) pl.trackIds = pl.trackIds.filter((id) => id !== trackId);
       else pl.trackIds.push(trackId);
@@ -883,7 +932,7 @@ function openAddToPlaylistModal(trackId) {
 
   const newBtn = document.createElement('button');
   newBtn.type = 'button';
-  newBtn.className = 'btn btn-vibrant btn-sm';
+  newBtn.className = 'btn-primary-glow sm';
   newBtn.style.width = '100%';
   newBtn.textContent = '+ Create New Playlist';
   newBtn.onclick = () => {
@@ -898,15 +947,33 @@ function openAddToPlaylistModal(trackId) {
   openModal('Add to Playlist', wrap);
 }
 
-// Async Background Render Queue
+// Async Render Queue
 function renderQueueView() {
   updateCounts();
+  const activeJobs = renderQueue.filter((j) => j.status === 'running' || j.status === 'queued');
   const running = renderQueue.find((j) => j.status === 'running');
   if (running) {
     liveJobPill.hidden = false;
     liveJobText.textContent = `${running.title} · ${running.pillLabel || 'Rendering…'}`;
   } else {
     liveJobPill.hidden = true;
+  }
+
+  // Right sidebar mini live queue
+  if (activeJobs.length) {
+    sideQueueWrap.hidden = false;
+    sideQueueMini.innerHTML = activeJobs
+      .slice(0, 3)
+      .map(
+        (j) =>
+          `<div style="display:flex;justify-content:space-between;gap:8px;">
+             <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700">${esc(j.title)}</span>
+             <span style="color:var(--cyan);flex-shrink:0">${esc(j.pillLabel)}</span>
+           </div>`
+      )
+      .join('');
+  } else {
+    sideQueueWrap.hidden = true;
   }
 
   queueList.innerHTML = '';
@@ -921,17 +988,17 @@ function renderQueueView() {
     card.className = `job-card ${job.status}`;
     card.innerHTML = `
       <div class="job-top">
-        <div class="job-art" style="background:${coverStyle(job.cover)}"></div>
+        <div class="job-art textured" style="background:${coverStyle(job.cover)}"></div>
         <div class="job-info">
-          <div class="job-title">${esc(job.title)} <span class="muted" style="font-weight:500;font-size:12px">· ${job.duration}s · ${esc(job.quality)}</span></div>
+          <div class="job-title">${esc(job.title)} <span class="dim" style="font-size:12px">· ${job.duration}s · ${esc(job.quality)}</span></div>
           <div class="job-status">${esc(job.statusText)}</div>
         </div>
         <div>
           ${
             job.status === 'done' && job.trackId
-              ? `<button class="btn btn-vibrant btn-sm" data-jact="play" type="button">Play</button>`
+              ? `<button class="btn-primary-glow sm" data-jact="play" type="button">Play</button>`
               : job.status === 'queued' || job.status === 'running'
-                ? `<button class="btn btn-danger-ghost btn-sm" data-jact="cancel" type="button">Cancel</button>`
+                ? `<button class="btn-danger-outline" data-jact="cancel" type="button">Cancel</button>`
                 : ''
           }
         </div>
@@ -939,25 +1006,22 @@ function renderQueueView() {
       <div class="job-stages">
         <div class="job-st ${job.stLm}">
           <div class="job-st-name"><span>1. Music LM</span><span>${Math.round(job.pLm)}%</span></div>
-          <div class="mini-bar"><div class="mini-bar-fill" style="width:${job.pLm}%"></div></div>
+          <div class="thin-bar"><div class="thin-fill" style="width:${job.pLm}%"></div></div>
         </div>
         <div class="job-st ${job.stDit}">
           <div class="job-st-name"><span>2. Flow DiT</span><span>${Math.round(job.pDit)}%</span></div>
-          <div class="mini-bar"><div class="mini-bar-fill" style="width:${job.pDit}%"></div></div>
+          <div class="thin-bar"><div class="thin-fill" style="width:${job.pDit}%"></div></div>
         </div>
         <div class="job-st ${job.stDec}">
           <div class="job-st-name"><span>3. Decoder</span><span>${Math.round(job.pDec)}%</span></div>
-          <div class="mini-bar"><div class="mini-bar-fill" style="width:${job.pDec}%"></div></div>
+          <div class="thin-bar"><div class="thin-fill" style="width:${job.pDec}%"></div></div>
         </div>
       </div>
     `;
-
     card.querySelector('[data-jact="play"]')?.addEventListener('click', () => {
       playFromList(tracks.map((t) => t.id), job.trackId);
     });
-    card.querySelector('[data-jact="cancel"]')?.addEventListener('click', () => {
-      cancelJob(job.id);
-    });
+    card.querySelector('[data-jact="cancel"]')?.addEventListener('click', () => cancelJob(job.id));
     queueList.appendChild(card);
   }
 }
@@ -1020,7 +1084,7 @@ function enqueueSong() {
   }
   const caption = captionInput.value.trim();
   if (!caption) {
-    toast('Enter a style prompt first!');
+    toast('Enter a sound prompt or pick a vibe card!');
     return;
   }
   const rawSeed = parseInt(seedInput.value, 10);
@@ -1061,7 +1125,7 @@ function enqueueSong() {
 
   renderQueue.unshift(job);
   renderQueueView();
-  toast(`Queued "${title}" — rendering asynchronously in background`, 'View Queue', () => setView('queue'));
+  toast(`Queued "${title}" — rendering in background`, 'View Queue', () => setView('queue'));
   processQueue();
 }
 
@@ -1075,12 +1139,11 @@ async function processQueue() {
 
   try {
     while (true) {
-      // Pick oldest queued job (FIFO)
       const job = [...renderQueue].reverse().find((j) => j.status === 'queued');
       if (!job) break;
 
       job.status = 'running';
-      job.statusText = 'Checking cached models…';
+      job.statusText = 'Checking local OPFS model cache…';
       job.pillLabel = 'Preparing…';
       renderQueueView();
 
@@ -1089,7 +1152,6 @@ async function processQueue() {
         await ensureModelsWithUI();
         if (job.cancelled) throw new Error('Cancelled');
 
-        // Stage 1: Music LM
         job.stLm = 'active';
         job.statusText = 'Loading Music LM onto WebGPU…';
         job.pillLabel = 'LM Loading';
@@ -1140,7 +1202,6 @@ async function processQueue() {
         job.pillLabel = 'DiT Loading';
         renderQueueView();
 
-        // Stage 2 & 3: Audio Worker (DiT -> Decoder)
         const audioOut = await runWorker(
           './workers/audio-worker.js',
           {
@@ -1213,7 +1274,7 @@ async function processQueue() {
         job.status = 'done';
         job.trackId = trackMeta.id;
         job.statusText = `Saved to Library (${songDur.toFixed(1)}s WAV · rendered in ${totalSec.toFixed(1)}s)`;
-        log(`[Done] "${trackMeta.title}" saved to IndexedDB (${fmtBytes(wavBlob.size)}, ${totalSec.toFixed(1)}s).`);
+        log(`[Done] "${trackMeta.title}" saved locally (${fmtBytes(wavBlob.size)}, ${totalSec.toFixed(1)}s).`);
 
         updateCounts();
         renderRecentShelf();
@@ -1231,7 +1292,7 @@ async function processQueue() {
           job.status = 'error';
           job.statusText = `Error: ${err.message}`;
           log(`[ERROR] ${job.title}: ${err.message}`);
-          toast(`Failed to render "${job.title}": ${err.message}`);
+          toast(`Render failed for "${job.title}": ${err.message}`);
         }
         renderQueueView();
       }
@@ -1246,16 +1307,17 @@ async function processQueue() {
   }
 }
 
-// Wire Events
-document.querySelectorAll('.nav-item, .mob-tab').forEach((btn) => {
+// Wire UI
+document.querySelectorAll('.rail-btn, .lib-row[data-view], .mob-tab').forEach((btn) => {
   btn.addEventListener('click', () => setView(btn.dataset.view));
 });
 
 PRESETS.forEach((p, idx) => {
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = 'preset-pill';
-  b.textContent = p.label;
+  b.className = 'vibe-card textured';
+  b.style.background = p.bg;
+  b.innerHTML = `<span class="vibe-name">${esc(p.label)}</span><span class="vibe-bpm">${esc(p.bpmHint)}</span>`;
   b.onclick = () => {
     titleInput.value = p.title;
     captionInput.value = p.caption;
@@ -1284,14 +1346,16 @@ newPlaylistBtn.addEventListener('click', () => openCreatePlaylistModal());
 
 quickDownloadBtn.addEventListener('click', () => {
   setView('queue');
-  ensureModelsWithUI().catch((e) => toast(e.message));
+  ensureModelsWithUI().catch(() => {});
 });
-dlModelsQueueBtn.addEventListener('click', () => ensureModelsWithUI().catch((e) => toast(e.message)));
+dlModelsQueueBtn.addEventListener('click', () => ensureModelsWithUI().catch(() => {}));
+cancelDlBtn.addEventListener('click', () => { if (activeAbort) activeAbort.abort(); });
+
 clearCacheBtn.addEventListener('click', async () => {
-  if (!confirm('Remove the 3.66 GB cached AI model weights from this browser? Your saved songs stay untouched.')) return;
+  if (!confirm('Remove the 3.66 GB cached AI models from this browser? Your saved songs stay untouched.')) return;
   await clearCache();
   await refreshCacheUI();
-  toast('Cleared model cache (your song library is untouched)');
+  toast('Cleared model cache (saved songs untouched)');
 });
 
 searchInput.addEventListener('input', () => {
@@ -1307,32 +1371,28 @@ playCollectionBtn.addEventListener('click', () => {
   const list = getActiveCollectionTracks();
   if (list.length) playFromList(list.map((t) => t.id), list[0].id, false);
 });
-
 shuffleCollectionBtn.addEventListener('click', () => {
   const list = getActiveCollectionTracks();
   if (list.length) playFromList(list.map((t) => t.id), null, true);
 });
-
 deletePlaylistBtn.addEventListener('click', async () => {
   if (!currentView.startsWith('playlist:')) return;
   const plId = currentView.slice('playlist:'.length);
   const pl = playlists.find((p) => p.id === plId);
-  if (!pl || !confirm(`Delete playlist "${pl.name}"? (Your songs stay in Your Library.)`)) return;
+  if (!pl || !confirm(`Delete playlist "${pl.name}"?`)) return;
   await deletePlaylist(plId);
   playlists = playlists.filter((p) => p.id !== plId);
   renderPlaylistSidebar();
   setView('library');
-  toast(`Deleted playlist "${pl.name}"`);
+  toast(`Deleted "${pl.name}"`);
 });
 
-// Player Controls
+// Player
 playPauseBtn.addEventListener('click', togglePlayPause);
 nextBtn.addEventListener('click', () => playNext(false));
 prevBtn.addEventListener('click', playPrev);
-playerLikeBtn.addEventListener('click', (e) => {
-  e.stopPropagation();
-  if (currentTrackId) toggleLike(currentTrackId);
-});
+playerLikeBtn.addEventListener('click', (e) => { e.stopPropagation(); if (currentTrackId) toggleLike(currentTrackId); });
+sideLikeBtn.addEventListener('click', () => { if (currentTrackId) toggleLike(currentTrackId); });
 
 shuffleBtn.addEventListener('click', () => {
   shuffleOn = !shuffleOn;
@@ -1353,7 +1413,6 @@ volSlider.addEventListener('input', () => {
   savePrefs({ volume: audioEl.volume });
 });
 
-// Seek Bar
 let scrubbing = false;
 function seekFromClientX(clientX) {
   const rect = seekBar.getBoundingClientRect();
@@ -1364,12 +1423,7 @@ function seekFromClientX(clientX) {
   seekFill.style.width = `${frac * 100}%`;
   seekThumb.style.left = `${frac * 100}%`;
 }
-
-seekBar.addEventListener('pointerdown', (e) => {
-  scrubbing = true;
-  seekBar.setPointerCapture(e.pointerId);
-  seekFromClientX(e.clientX);
-});
+seekBar.addEventListener('pointerdown', (e) => { scrubbing = true; seekBar.setPointerCapture(e.pointerId); seekFromClientX(e.clientX); });
 seekBar.addEventListener('pointermove', (e) => { if (scrubbing) seekFromClientX(e.clientX); });
 seekBar.addEventListener('pointerup', () => { scrubbing = false; });
 
@@ -1395,28 +1449,19 @@ audioEl.addEventListener('timeupdate', () => {
   seekThumb.style.left = `${pct}%`;
 });
 
-// Now Playing & Modal controls
-playerNowTrigger.addEventListener('click', (e) => {
-  if (e.target.closest('button')) return;
-  openNowPlaying();
-});
+playerNowTrigger.addEventListener('click', (e) => { if (!e.target.closest('button')) openNowPlaying(); });
 lyricsDrawerBtn.addEventListener('click', openNowPlaying);
+expandNpBtn.addEventListener('click', openNowPlaying);
 closeNpBtn.addEventListener('click', () => { npOverlay.hidden = true; });
 closeModalBtn.addEventListener('click', closeModal);
 modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) closeModal(); });
 
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
-  if (e.code === 'Space') {
-    e.preventDefault();
-    togglePlayPause();
-  } else if (e.code === 'Escape') {
-    npOverlay.hidden = true;
-    closeModal();
-  }
+  if (e.code === 'Space') { e.preventDefault(); togglePlayPause(); }
+  else if (e.code === 'Escape') { npOverlay.hidden = true; closeModal(); }
 });
 
-// Boot
 async function boot() {
   const prefs = loadPrefs();
   if (typeof prefs.volume === 'number') {

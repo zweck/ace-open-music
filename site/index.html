@@ -3,262 +3,330 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#080611">
+<meta name="theme-color" content="#050507">
 <title>AOM — ACE Open Music · Local WebGPU Studio</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<!-- Animated liquid aurora backdrop -->
-<div class="aurora" aria-hidden="true">
-  <div class="orb orb-1"></div>
-  <div class="orb orb-2"></div>
-  <div class="orb orb-3"></div>
-  <div class="aurora-grid"></div>
-</div>
+<!-- Global photographic film grain overlay -->
+<div class="film-grain" aria-hidden="true"></div>
 
-<div class="app-shell">
-  <!-- Left Spotify-style Sidebar -->
-  <aside class="sidebar" id="sidebar">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">
-        <span class="brand-pulse"></span>
-        <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
-      </div>
-      <div class="brand-copy">
-        <div class="brand-name">AOM <span class="brand-tag">WebGPU</span></div>
-        <div class="brand-sub">ACE Open Music</div>
-      </div>
-    </div>
-
-    <nav class="nav-group" aria-label="Main">
-      <button class="nav-item active" data-view="studio" type="button">
-        <svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>
-        <span>Create Studio</span>
-      </button>
-      <button class="nav-item" data-view="library" type="button">
-        <svg viewBox="0 0 24 24"><path d="M4 6h2v14h14v2H4V6zm4-4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm4 4v6.28A2 2 0 1 0 14 14V8h3V6h-5z"/></svg>
-        <span>Your Library</span>
-        <span class="nav-count" id="navLibraryCount">0</span>
-      </button>
-      <button class="nav-item" data-view="liked" type="button">
-        <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-        <span>Liked Songs</span>
-        <span class="nav-count" id="navLikedCount">0</span>
-      </button>
-      <button class="nav-item" data-view="queue" type="button">
-        <svg viewBox="0 0 24 24"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>
-        <span>Render Queue</span>
-        <span class="nav-count accent" id="navQueueCount" hidden>0</span>
-      </button>
-    </nav>
-
-    <div class="sidebar-divider"></div>
-
-    <div class="playlists-head">
-      <span>Playlists</span>
-      <button class="icon-mini" id="newPlaylistBtn" type="button" title="New Playlist" aria-label="New Playlist">+</button>
-    </div>
-    <div class="playlist-nav" id="playlistNav"></div>
-
-    <div class="sidebar-footer">
-      <div class="hw-card" id="hwCard">
-        <div class="hw-row">
-          <span class="status-dot" id="hwDot"></span>
-          <span class="hw-label" id="hwText">Checking WebGPU…</span>
+<div class="spotify-shell" id="spotifyShell">
+  <!-- LEFT RAIL: Navigation + Library (Spotify 2-card left column) -->
+  <aside class="left-rail">
+    <div class="rail-card nav-card">
+      <div class="aom-brand">
+        <div class="aom-mark textured" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
         </div>
-        <div class="cache-mini-row">
+        <div class="aom-brand-text">
+          <span class="aom-wordmark">AOM</span>
+          <span class="aom-sub">ACE Open Music</span>
+        </div>
+        <span class="pill-micro">WebGPU</span>
+      </div>
+
+      <nav class="primary-nav" aria-label="Primary">
+        <button class="rail-btn active" data-view="studio" type="button">
+          <svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>
+          <span>Create Studio</span>
+        </button>
+        <button class="rail-btn" data-view="library" type="button">
+          <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+          <span>All Songs</span>
+          <span class="count-pill" id="navLibraryCount">0</span>
+        </button>
+        <button class="rail-btn" data-view="queue" type="button">
+          <svg viewBox="0 0 24 24"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>
+          <span>Render Queue</span>
+          <span class="count-pill hot" id="navQueueCount" hidden>0</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="rail-card library-card">
+      <div class="lib-header">
+        <div class="lib-title">
+          <svg viewBox="0 0 24 24"><path d="M4 6h2v14h14v2H4V6zm4-4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm4 4v6.28A2 2 0 1 0 14 14V8h3V6h-5z"/></svg>
+          <span>Your Library</span>
+        </div>
+        <button class="circle-mini" id="newPlaylistBtn" type="button" title="Create playlist" aria-label="Create playlist">+</button>
+      </div>
+
+      <div class="lib-scroll">
+        <button class="lib-row" data-view="liked" type="button">
+          <div class="lib-thumb liked-thumb textured">
+            <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+          </div>
+          <div class="lib-meta">
+            <div class="lib-name">Liked Songs</div>
+            <div class="lib-sub"><span id="navLikedCount">0</span> songs</div>
+          </div>
+        </button>
+
+        <div id="playlistNav"></div>
+      </div>
+
+      <!-- Compact Local WebGPU & Model Cache Widget -->
+      <div class="engine-dock">
+        <div class="engine-row">
+          <span class="dot" id="hwDot"></span>
+          <span class="engine-gpu" id="hwText">Checking WebGPU…</span>
+        </div>
+        <div class="engine-row sub">
           <span id="cacheMiniText">Checking cache…</span>
-          <button class="text-btn" id="openModelsBtn" type="button">Manage</button>
+          <button class="link-mini" id="openModelsBtn" type="button">Models</button>
         </div>
-        <div class="mini-bar" id="sidebarDlBar" hidden><div class="mini-bar-fill" id="sidebarDlFill"></div></div>
+        <div class="thin-bar" id="sidebarDlBar" hidden><div class="thin-fill" id="sidebarDlFill"></div></div>
       </div>
     </div>
   </aside>
 
-  <!-- Main Scrollable Viewport -->
-  <main class="main-stage" id="mainStage">
-    <!-- Top floating bar (search / active queue pill / mobile brand) -->
-    <header class="stage-header">
-      <div class="mobile-brand">AOM</div>
-      <div class="search-wrap" id="searchWrap">
-        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-        <input id="searchInput" type="search" placeholder="Search your songs, styles, lyrics…">
-      </div>
-      <button class="live-job-pill" id="liveJobPill" type="button" hidden>
-        <span class="spin-ring"></span>
-        <span id="liveJobText">Rendering…</span>
-      </button>
-    </header>
+  <!-- CENTER CANVAS: Main Spotify Scrollable Stage -->
+  <main class="center-canvas" id="mainStage">
+    <!-- Adaptive vibrant color wash that shifts with active track / view -->
+    <div class="ambient-wash" id="ambientWash" aria-hidden="true"></div>
 
-    <!-- VIEW 1: CREATE STUDIO -->
-    <section class="view active" id="view-studio">
-      <div class="hero-banner">
-        <div class="hero-copy">
-          <div class="eyebrow">100% LOCAL · ZERO SERVER · OPEN WEIGHTS</div>
-          <h2>Create Studio</h2>
-          <p>Queue songs asynchronously while you listen to your library. Everything runs privately on your GPU via WebGPU + WASM.</p>
+    <div class="canvas-inner">
+      <header class="canvas-topbar">
+        <div class="mobile-brand">AOM</div>
+        <div class="search-pill">
+          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input id="searchInput" type="search" placeholder="Search songs, styles, lyrics…">
         </div>
-        <button class="btn btn-glass" id="quickDownloadBtn" type="button" hidden>
-          <span>Download 3.66 GB Models</span>
-        </button>
-      </div>
+        <div class="topbar-right">
+          <button class="live-chip" id="liveJobPill" type="button" hidden>
+            <span class="spin"></span>
+            <span id="liveJobText">Rendering…</span>
+          </button>
+          <button class="chip-btn" id="quickDownloadBtn" type="button" hidden>Download Models</button>
+        </div>
+      </header>
 
-      <div class="studio-card">
-        <div class="studio-top">
-          <div class="presets-scroll" id="presetBar"></div>
+      <!-- VIEW: CREATE STUDIO -->
+      <section class="view active" id="view-studio">
+        <div class="studio-hero textured">
+          <div class="hero-content">
+            <div class="eyebrow">100% LOCAL WEBGPU · OPEN WEIGHTS · ZERO SERVER</div>
+            <h1>Make music right in your browser.</h1>
+            <p>Queue tracks asynchronously in background workers while you listen and build your personal library.</p>
+          </div>
         </div>
 
-        <div class="studio-grid">
-          <div class="studio-col">
-            <label class="field">
-              <span class="field-label">Song Title <span class="muted">(optional — auto-named if blank)</span></span>
-              <input id="titleInput" type="text" placeholder="e.g. Midnight Signal">
-            </label>
+        <!-- Vibrant textured genre starter cards -->
+        <div class="section-block">
+          <div class="section-head">
+            <h2>Quick Vibes</h2>
+            <span class="section-hint">Click a vibe to load its prompt &amp; lyrics</span>
+          </div>
+          <div class="vibe-strip" id="presetBar"></div>
+        </div>
 
-            <label class="field">
-              <span class="field-label">Style &amp; Production Prompt</span>
-              <textarea id="captionInput" rows="4" placeholder="Describe genre, mood, vocals, instruments, BPM…"></textarea>
-            </label>
-
-            <div class="knobs-grid">
-              <label class="knob-card">
-                <div class="knob-head"><span>Duration</span><strong id="durVal">30 s</strong></div>
-                <input id="durSlider" type="range" min="15" max="150" step="5" value="30">
+        <!-- Compose Studio Surface -->
+        <div class="compose-surface">
+          <div class="compose-cols">
+            <div class="compose-col">
+              <label class="field">
+                <span class="field-lbl">Track Title <span class="dim">(optional)</span></span>
+                <input id="titleInput" type="text" placeholder="e.g. Velvet Static">
               </label>
 
-              <label class="knob-card">
-                <div class="knob-head"><span>Quality</span><strong id="qualVal">Balanced</strong></div>
-                <select id="qualitySelect">
-                  <option value="fast">Fast (8 DiT steps · Loop 1)</option>
-                  <option value="balanced" selected>Balanced (12 DiT steps · Loop 2)</option>
-                  <option value="studio">Studio (15 DiT steps · Loop 2)</option>
-                </select>
+              <label class="field">
+                <span class="field-lbl">Sound &amp; Production Prompt</span>
+                <textarea id="captionInput" rows="4" placeholder="Genre, instruments, mood, vocal style, BPM…"></textarea>
               </label>
 
-              <label class="knob-card">
-                <div class="knob-head"><span>Seed</span><span class="muted">-1 rand</span></div>
-                <input id="seedInput" type="number" value="-1" step="1">
+              <div class="knob-row">
+                <label class="knob">
+                  <div class="knob-top"><span>Length</span><strong id="durVal">30 s</strong></div>
+                  <input id="durSlider" type="range" min="15" max="150" step="5" value="30">
+                </label>
+
+                <label class="knob">
+                  <div class="knob-top"><span>Quality</span><strong id="qualVal">Balanced</strong></div>
+                  <select id="qualitySelect">
+                    <option value="fast">Fast · 8 steps</option>
+                    <option value="balanced" selected>Balanced · 12 steps</option>
+                    <option value="studio">Studio · 15 steps</option>
+                  </select>
+                </label>
+
+                <label class="knob">
+                  <div class="knob-top"><span>Seed</span><span class="dim">-1 rand</span></div>
+                  <input id="seedInput" type="number" value="-1" step="1">
+                </label>
+              </div>
+            </div>
+
+            <div class="compose-col">
+              <label class="field field-grow">
+                <div class="field-top">
+                  <span class="field-lbl">Lyrics <span class="dim">(leave empty for instrumental)</span></span>
+                  <button class="link-mini" id="clearLyricsBtn" type="button">Clear</button>
+                </div>
+                <textarea id="lyricsInput" rows="9" placeholder="[Verse 1]&#10;Write your verse…&#10;&#10;[Chorus]&#10;Write the hook…"></textarea>
               </label>
             </div>
           </div>
 
-          <div class="studio-col">
-            <label class="field field-full">
-              <div class="field-head-row">
-                <span class="field-label">Lyrics <span class="muted">(leave blank for instrumental)</span></span>
-                <button class="text-btn" id="clearLyricsBtn" type="button">Clear</button>
-              </div>
-              <textarea id="lyricsInput" rows="10" placeholder="[Verse 1]&#10;Write lyrics here…&#10;&#10;[Chorus]&#10;Make it anthemic…"></textarea>
-            </label>
-          </div>
-        </div>
-
-        <div class="studio-actions">
-          <button class="btn btn-vibrant" id="queueSongBtn" type="button">
-            <svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>
-            <span>Queue &amp; Generate Locally</span>
-          </button>
-          <span class="async-hint">Runs asynchronously in background Web Workers — keep listening &amp; queuing more!</span>
-        </div>
-      </div>
-
-      <!-- Recent songs shelf inside Studio -->
-      <div class="shelf" id="recentShelf" hidden>
-        <div class="shelf-head">
-          <h3>Recently Created</h3>
-          <button class="text-btn" id="seeAllBtn" type="button">Open Library →</button>
-        </div>
-        <div class="card-grid" id="recentGrid"></div>
-      </div>
-    </section>
-
-    <!-- VIEW 2: LIBRARY / LIKED / PLAYLIST -->
-    <section class="view" id="view-library">
-      <div class="collection-hero" id="collectionHero">
-        <div class="collection-art" id="collectionArt">
-          <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
-        </div>
-        <div class="collection-info">
-          <div class="eyebrow" id="collectionType">LOCAL LIBRARY</div>
-          <h2 id="collectionTitle">Your Library</h2>
-          <div class="collection-meta" id="collectionMeta">0 songs · Saved locally in your browser</div>
-          <div class="collection-actions">
-            <button class="btn btn-vibrant btn-sm" id="playCollectionBtn" type="button">
-              <svg viewBox="0 0 24 24"><path d="M8 5.14v14l11-7-11-7z"/></svg>
-              <span>Play All</span>
+          <div class="compose-footer">
+            <button class="btn-primary-glow" id="queueSongBtn" type="button">
+              <svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>
+              <span>Queue &amp; Create Song</span>
             </button>
-            <button class="btn btn-glass btn-sm" id="shuffleCollectionBtn" type="button">Shuffle</button>
-            <button class="btn btn-danger-ghost btn-sm" id="deletePlaylistBtn" type="button" hidden>Delete Playlist</button>
+            <span class="compose-note">Saves automatically to your browser library · Never interrupts playback</span>
           </div>
         </div>
-      </div>
 
-      <div class="track-list" id="trackList"></div>
-      <div class="empty-state" id="emptyLibrary" hidden>
-        <div class="empty-icon">✦</div>
-        <h3 id="emptyTitle">No songs here yet</h3>
-        <p id="emptySub">Head to Create Studio to generate your first local AI song — it saves automatically to your browser.</p>
-        <button class="btn btn-vibrant btn-sm" id="emptyCreateBtn" type="button">Go to Create Studio</button>
-      </div>
-    </section>
-
-    <!-- VIEW 3: ASYNC RENDER QUEUE & ENGINE TELEMETRY -->
-    <section class="view" id="view-queue">
-      <div class="hero-banner compact">
-        <div class="hero-copy">
-          <div class="eyebrow">ASYNC BACKGROUND PIPELINE</div>
-          <h2>Render Queue &amp; Models</h2>
-          <p>Songs render sequentially on WebGPU without interrupting playback. Finished tracks save straight into your local Library.</p>
+        <!-- Jump Back In (Spotify-style Recent Grid) -->
+        <div class="section-block" id="recentShelf" hidden>
+          <div class="section-head">
+            <h2>Jump Back In</h2>
+            <button class="link-mini" id="seeAllBtn" type="button">Show all</button>
+          </div>
+          <div class="album-grid" id="recentGrid"></div>
         </div>
-        <div class="queue-header-btns">
-          <button class="btn btn-glass btn-sm" id="dlModelsQueueBtn" type="button">Download / Verify Models</button>
-          <button class="btn btn-danger-ghost btn-sm" id="clearCacheBtn" type="button" hidden>Clear 3.66 GB Cache</button>
+      </section>
+
+      <!-- VIEW: LIBRARY / LIKED / PLAYLIST -->
+      <section class="view" id="view-library">
+        <div class="playlist-hero textured" id="collectionHero">
+          <div class="playlist-cover textured" id="collectionArt">
+            <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
+          </div>
+          <div class="playlist-meta-col">
+            <div class="eyebrow" id="collectionType">LOCAL LIBRARY</div>
+            <h1 class="playlist-title" id="collectionTitle">All Songs</h1>
+            <div class="playlist-stats" id="collectionMeta">0 songs · Saved locally</div>
+          </div>
         </div>
-      </div>
 
-      <!-- Download Progress Banner -->
-      <div class="dl-card" id="dlCard" hidden>
-        <div class="dl-head">
-          <strong id="dlTitle">Downloading quantized GGUF weights to OPFS…</strong>
-          <span id="dlPct">0%</span>
+        <div class="action-strip">
+          <button class="big-play-btn" id="playCollectionBtn" type="button" title="Play All" aria-label="Play All">
+            <svg viewBox="0 0 24 24"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+          </button>
+          <button class="btn-outline" id="shuffleCollectionBtn" type="button">Shuffle</button>
+          <button class="btn-danger-outline" id="deletePlaylistBtn" type="button" hidden>Delete Playlist</button>
         </div>
-        <div class="progress-track"><div class="progress-fill" id="dlFill"></div></div>
-        <div class="dl-sub" id="dlSub">—</div>
-      </div>
 
-      <div class="queue-list" id="queueList"></div>
-      <div class="empty-state" id="emptyQueue">
-        <div class="empty-icon">⚡</div>
-        <h3>Queue is clear</h3>
-        <p>Queue one or more songs from Create Studio — they'll run cleanly in the background while you listen.</p>
-      </div>
+        <div class="track-table-head" id="trackTableHead">
+          <span>#</span>
+          <span>Title</span>
+          <span class="hide-sm">Style / Info</span>
+          <span class="col-dur">Time</span>
+          <span></span>
+        </div>
 
-      <details class="telemetry-box">
-        <summary>Engine Telemetry Log</summary>
-        <pre id="logPre"></pre>
-      </details>
-    </section>
+        <div class="track-list" id="trackList"></div>
+
+        <div class="empty-box" id="emptyLibrary" hidden>
+          <div class="empty-glyph">✦</div>
+          <h3 id="emptyTitle">Your library is waiting</h3>
+          <p id="emptySub">Create your first song in the studio — every track saves locally in your browser with cover art &amp; lyrics.</p>
+          <button class="btn-primary-glow" id="emptyCreateBtn" type="button">Open Create Studio</button>
+        </div>
+      </section>
+
+      <!-- VIEW: ASYNC RENDER QUEUE & MODELS -->
+      <section class="view" id="view-queue">
+        <div class="queue-hero textured">
+          <div>
+            <div class="eyebrow">ASYNC BACKGROUND ENGINE</div>
+            <h1 class="playlist-title">Render Queue &amp; Models</h1>
+            <p class="dim-copy">Resumable 16 MB chunked OPFS downloads via same-origin edge proxy + sequential WebGPU workers.</p>
+          </div>
+          <div class="queue-hero-btns">
+            <button class="btn-primary-glow sm" id="dlModelsQueueBtn" type="button">Download Models (3.66 GB)</button>
+            <button class="btn-danger-outline" id="clearCacheBtn" type="button" hidden>Clear Cache</button>
+          </div>
+        </div>
+
+        <div class="dl-banner" id="dlCard" hidden>
+          <div class="dl-top">
+            <strong id="dlTitle">Downloading quantized GGUF weights…</strong>
+            <span id="dlPct">0%</span>
+          </div>
+          <div class="prog-track"><div class="prog-fill" id="dlFill"></div></div>
+          <div class="dl-meta">
+            <span id="dlSub">—</span>
+            <button class="link-mini danger" id="cancelDlBtn" type="button">Pause / Cancel</button>
+          </div>
+        </div>
+
+        <div class="queue-list" id="queueList"></div>
+
+        <div class="empty-box" id="emptyQueue">
+          <div class="empty-glyph">⚡</div>
+          <h3>No active renders</h3>
+          <p>Queue songs from Create Studio — they run cleanly in background Web Workers while you keep listening.</p>
+        </div>
+
+        <details class="log-panel">
+          <summary>Engine Telemetry Log</summary>
+          <pre id="logPre"></pre>
+        </details>
+      </section>
+    </div>
   </main>
 
-  <!-- Mobile Bottom Navigation -->
-  <nav class="mobile-nav" aria-label="Mobile Navigation">
+  <!-- RIGHT RAIL: Spotify-style Now Playing + Live Queue Panel (Desktop) -->
+  <aside class="right-rail" id="rightRail">
+    <div class="rail-card now-card">
+      <div class="right-head">
+        <span class="right-title">Now Playing</span>
+        <button class="link-mini" id="expandNpBtn" type="button">Fullscreen ↗</button>
+      </div>
+
+      <div class="side-cover textured" id="sideCover">
+        <div class="vinyl-sheen"></div>
+        <div class="side-cover-empty" id="sideCoverEmpty">
+          <span>AOM</span>
+        </div>
+      </div>
+
+      <div class="side-track-row">
+        <div class="side-track-meta">
+          <div class="side-track-title" id="sideTitle">Nothing playing</div>
+          <div class="side-track-sub" id="sideSub">Pick or generate a song</div>
+        </div>
+        <button class="icon-btn heart-btn" id="sideLikeBtn" type="button" hidden aria-label="Like">
+          <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+        </button>
+      </div>
+
+      <div class="side-tags" id="sideTags"></div>
+
+      <div class="side-section">
+        <div class="side-section-lbl">Lyrics</div>
+        <div class="side-lyrics" id="sideLyrics">Select a song to view its lyrics &amp; prompt.</div>
+      </div>
+
+      <div class="side-section" id="sideQueueWrap" hidden>
+        <div class="side-section-lbl">Live Render Queue</div>
+        <div class="side-queue-mini" id="sideQueueMini"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MOBILE BOTTOM NAV -->
+  <nav class="mobile-nav" aria-label="Mobile navigation">
     <button class="mob-tab active" data-view="studio" type="button">Studio</button>
     <button class="mob-tab" data-view="library" type="button">Library</button>
     <button class="mob-tab" data-view="liked" type="button">Liked</button>
     <button class="mob-tab" data-view="queue" type="button">Queue <span id="mobQueueBadge" hidden></span></button>
   </nav>
 
-  <!-- Persistent Spotify-style Bottom Player Bar -->
+  <!-- PERSISTENT BOTTOM SPOTIFY PLAYER BAR -->
   <footer class="player-bar" id="playerBar">
-    <div class="player-left" id="playerNowTrigger" role="button" tabindex="0" title="Open Now Playing &amp; Lyrics">
-      <div class="mini-cover" id="playerCover">
+    <div class="player-left" id="playerNowTrigger" role="button" tabindex="0">
+      <div class="mini-art textured" id="playerCover">
         <div class="eq-bars" id="playerEq"><span></span><span></span><span></span></div>
       </div>
       <div class="player-meta">
         <div class="player-title" id="playerTitle">Nothing playing</div>
-        <div class="player-sub" id="playerSub">Generate or pick a song from your library</div>
+        <div class="player-sub" id="playerSub">AOM Local WebGPU Studio</div>
       </div>
-      <button class="icon-btn heart-btn" id="playerLikeBtn" type="button" title="Like song" aria-label="Like song" hidden>
+      <button class="icon-btn heart-btn" id="playerLikeBtn" type="button" hidden aria-label="Like">
         <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
       </button>
     </div>
@@ -271,7 +339,7 @@
         <button class="icon-btn" id="prevBtn" type="button" title="Previous" aria-label="Previous">
           <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
         </button>
-        <button class="play-circle" id="playPauseBtn" type="button" title="Play / Pause" aria-label="Play / Pause">
+        <button class="play-btn" id="playPauseBtn" type="button" title="Play / Pause" aria-label="Play / Pause">
           <svg id="playPauseIcon" viewBox="0 0 24 24"><path d="M8 5.14v14l11-7-11-7z"/></svg>
         </button>
         <button class="icon-btn" id="nextBtn" type="button" title="Next" aria-label="Next">
@@ -292,13 +360,13 @@
     </div>
 
     <div class="player-right">
-      <button class="icon-btn" id="lyricsDrawerBtn" type="button" title="Now Playing &amp; Lyrics" aria-label="Now Playing &amp; Lyrics">
+      <button class="icon-btn" id="lyricsDrawerBtn" type="button" title="Fullscreen Now Playing &amp; Lyrics" aria-label="Fullscreen Now Playing">
         <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6zM3 19h8v2H3v-2zm0-4h6v2H3v-2z"/></svg>
       </button>
       <a class="icon-btn" id="playerDownloadBtn" title="Download WAV" aria-label="Download WAV" hidden>
         <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
       </a>
-      <div class="vol-wrap">
+      <div class="vol-box">
         <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
         <input id="volSlider" type="range" min="0" max="1" step="0.02" value="0.9" aria-label="Volume">
       </div>
@@ -306,9 +374,9 @@
   </footer>
 </div>
 
-<!-- Now Playing / Lyrics Fullscreen Overlay -->
+<!-- Fullscreen Now Playing & Live Visualizer Overlay -->
 <div class="np-overlay" id="npOverlay" hidden>
-  <div class="np-backdrop" id="npBackdrop"></div>
+  <div class="np-backdrop textured" id="npBackdrop"></div>
   <div class="np-inner">
     <div class="np-top">
       <div class="eyebrow">NOW PLAYING · AOM LOCAL STUDIO</div>
@@ -316,7 +384,7 @@
     </div>
     <div class="np-body">
       <div class="np-art-col">
-        <div class="np-cover" id="npCover">
+        <div class="np-cover textured" id="npCover">
           <canvas id="npVisCanvas" width="420" height="420"></canvas>
         </div>
         <h2 id="npTitle">—</h2>
@@ -331,9 +399,9 @@
   </div>
 </div>
 
-<!-- Add to Playlist / Create Playlist Modal -->
+<!-- Playlist Modal -->
 <div class="modal-backdrop" id="modalBackdrop" hidden>
-  <div class="modal-card" id="modalCard">
+  <div class="modal-card">
     <div class="modal-head">
       <h3 id="modalTitle">New Playlist</h3>
       <button class="icon-btn" id="closeModalBtn" type="button">✕</button>
@@ -342,9 +410,7 @@
   </div>
 </div>
 
-<!-- Toast Stack -->
 <div class="toast-stack" id="toastStack"></div>
-
 <audio id="audioEl" preload="metadata"></audio>
 <script type="module" src="./app.js"></script>
 </body>

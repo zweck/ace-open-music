@@ -1,6 +1,6 @@
-// opfs-cache.js: Streams quantized ACE Music GGUF weights into browser OPFS with integrity checks.
+// opfs-cache.js: Resumable OPFS model cache via same-origin Worker proxy (/models/*) with Hugging Face fallback.
 
-export const DEFAULT_MODEL_BASE =
+export const HF_FALLBACK_BASE =
   'https://huggingface.co/pjhauser/ace-music-v1-flash-webgpu-gguf/resolve/main';
 
 export const MODEL_FILES = [
@@ -26,11 +26,12 @@ export const MODEL_FILES = [
 
 export const TOTAL_MODEL_BYTES = MODEL_FILES.reduce((a, m) => a + m.size, 0);
 
-export function getModelBaseUrl() {
+export function getPrimaryModelBase() {
   const qs = new URLSearchParams(location.search);
   const custom = qs.get('models');
   if (custom) return custom.replace(/\/+$/, '');
-  return DEFAULT_MODEL_BASE;
+  // Same-origin Cloudflare Worker proxy eliminates CORS/redirect failures
+  return `${location.origin}/models`;
 }
 
 async function getModelsDir() {
@@ -56,7 +57,14 @@ export async function inspectCache() {
       if (ok) cachedBytes += file.size;
       else allReady = false;
     } catch {
-      files[m.key] = { exists: false, size: 0, ok: false };
+      // Also count partial bytes from resumable .part files for UI display
+      let partSize = 0;
+      try {
+        const pf = await (await dir.getFileHandle(`${m.name}.part`)).getFile();
+        partSize = Math.min(pf.size, m.size);
+      } catch {}
+      files[m.key] = { exists: false, size: partSize, ok: false };
+      cachedBytes += partSize;
       allReady = false;
     }
   }
@@ -70,81 +78,53 @@ export async function clearCache() {
   } catch {}
 }
 
-export async function ensureAllModels(onProgress, signal) {
+export function ensureAllModels(onProgress, signal) {
   if (navigator.storage?.persist) {
     navigator.storage.persist().catch(() => {});
   }
-  const dir = await getModelsDir();
-  const base = getModelBaseUrl();
-  const state = await inspectCache();
+  return new Promise((resolve, reject) => {
+    const worker = new Worker('./workers/download-worker.js', { type: 'module' });
 
-  let priorDone = 0;
-  for (const m of MODEL_FILES) {
-    if (state.files[m.key]?.ok) priorDone += m.size;
-  }
-
-  for (const m of MODEL_FILES) {
-    if (state.files[m.key]?.ok) {
-      onProgress?.({
-        file: m,
-        fileDone: m.size,
-        fileTotal: m.size,
-        totalDone: priorDone,
-        totalSize: TOTAL_MODEL_BYTES,
-        speedBps: 0,
-        status: 'cached',
-      });
-      continue;
-    }
-
-    const url = `${base}/${m.name}`;
-    const res = await fetch(url, { signal, mode: 'cors' });
-    if (!res.ok) {
-      throw new Error(`Failed to fetch ${m.name} (HTTP ${res.status})`);
-    }
-    const expected = Number(res.headers.get('content-length')) || m.size;
-    const fh = await dir.getFileHandle(m.name, { create: true });
-    const writable = await fh.createWritable();
-
-    const reader = res.body.getReader();
-    let fileDone = 0;
-    const t0 = performance.now();
-    let lastEmit = 0;
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        await writable.write(value);
-        fileDone += value.byteLength;
-
-        const now = performance.now();
-        if (now - lastEmit > 120 || fileDone >= expected) {
-          lastEmit = now;
-          const elapsed = Math.max(0.05, (now - t0) / 1000);
-          onProgress?.({
-            file: m,
-            fileDone,
-            fileTotal: expected,
-            totalDone: priorDone + fileDone,
-            totalSize: TOTAL_MODEL_BYTES,
-            speedBps: fileDone / elapsed,
-            status: 'downloading',
-          });
-        }
+    const onAbort = () => {
+      worker.postMessage({ type: 'cancel' });
+    };
+    if (signal) {
+      if (signal.aborted) {
+        worker.terminate();
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
       }
-      await writable.close();
-    } catch (err) {
-      try { await writable.abort(); } catch {}
-      try { await dir.removeEntry(m.name); } catch {}
-      throw err;
+      signal.addEventListener('abort', onAbort, { once: true });
     }
 
-    const verify = await (await dir.getFileHandle(m.name)).getFile();
-    if (verify.size !== m.size) {
-      try { await dir.removeEntry(m.name); } catch {}
-      throw new Error(`Size mismatch for ${m.name}: got ${verify.size}, expected ${m.size}`);
-    }
-    priorDone += m.size;
-  }
+    worker.onmessage = (ev) => {
+      const m = ev.data;
+      if (m.type === 'progress') {
+        onProgress?.(m);
+      } else if (m.type === 'done') {
+        signal?.removeEventListener('abort', onAbort);
+        worker.terminate();
+        resolve();
+      } else if (m.type === 'error') {
+        signal?.removeEventListener('abort', onAbort);
+        worker.terminate();
+        if (m.aborted) reject(new DOMException('Aborted', 'AbortError'));
+        else reject(new Error(m.error));
+      }
+    };
+
+    worker.onerror = (err) => {
+      signal?.removeEventListener('abort', onAbort);
+      worker.terminate();
+      reject(new Error(err.message || 'Download worker failed'));
+    };
+
+    worker.postMessage({
+      type: 'download',
+      files: MODEL_FILES,
+      primaryBase: getPrimaryModelBase(),
+      fallbackBase: HF_FALLBACK_BASE,
+      totalSize: TOTAL_MODEL_BYTES,
+    });
+  });
 }
