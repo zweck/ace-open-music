@@ -259,7 +259,11 @@
             <p class="dim-copy">Resumable 16 MB chunked OPFS downloads via same-origin edge proxy + sequential WebGPU workers.</p>
           </div>
           <div class="queue-hero-btns">
-            <button class="btn-primary-glow sm" id="dlModelsQueueBtn" type="button">Download Models (3.66 GB)</button>
+            <select id="modelProfileSelect" class="profile-select" aria-label="Model weight profile">
+              <option value="mobile">Mobile Lite · 2.48 GB (Low RAM)</option>
+              <option value="desktop">Desktop Studio · 3.66 GB (Q4_K_M)</option>
+            </select>
+            <button class="btn-primary-glow sm" id="dlModelsQueueBtn" type="button">Download Models</button>
             <button class="btn-outline" id="clearQueueBtn" type="button" hidden>Clear Finished</button>
             <button class="btn-danger-outline" id="clearCacheBtn" type="button" hidden>Clear Cache</button>
           </div>

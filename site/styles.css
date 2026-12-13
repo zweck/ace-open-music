@@ -997,7 +997,18 @@ input[type="range"] { width: 100%; accent-color: var(--coral); }
 }
 .queue-hero > * { position: relative; z-index: 3; }
 .dim-copy { margin: 8px 0 0; font-size: 13px; color: rgba(255, 255, 255, 0.78); max-width: 520px; }
-.queue-hero-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.queue-hero-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.profile-select {
+  width: auto !important;
+  border-radius: 999px !important;
+  padding: 9px 14px !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  background: rgba(10, 10, 16, 0.85) !important;
+  border: 1px solid var(--border-hi) !important;
+  color: #fff !important;
+  cursor: pointer;
+}
 
 .dl-banner {
   padding: 16px 18px;

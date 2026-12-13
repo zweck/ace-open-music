@@ -4,7 +4,7 @@
 let aborted = false;
 let currentCtrl = null;
 
-const CHUNK_SIZE = 16 * 1024 * 1024; // 16 MiB resumable chunks
+const CHUNK_SIZE = 8 * 1024 * 1024; // 8 MiB resumable chunks (low peak RAM on mobile)
 const MAX_RETRIES = 4;
 
 async function fetchChunkWithRetry(urls, start, end) {

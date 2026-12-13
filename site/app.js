@@ -1,6 +1,7 @@
 // app.js: AOM (ACE Open Music) — Modern Spotify-style local WebGPU studio with grain, adaptive vibrance, IndexedDB library & async queue
 import {
-  TOTAL_MODEL_BYTES,
+  getProfile,
+  getProfileTotalBytes,
   inspectCache,
   ensureAllModels,
   inspectLyricModel,
@@ -84,6 +85,7 @@ const sidebarDlFill = $('sidebarDlFill');
 const openModelsBtn = $('openModelsBtn');
 const quickDownloadBtn = $('quickDownloadBtn');
 const installAppBtn = $('installAppBtn');
+const modelProfileSelect = $('modelProfileSelect');
 const dlModelsQueueBtn = $('dlModelsQueueBtn');
 const clearQueueBtn = $('clearQueueBtn');
 const clearCacheBtn = $('clearCacheBtn');
@@ -203,6 +205,8 @@ const ICON_PAUSE = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
 
 // State
 let webgpuReady = false;
+let isMobileGpu = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+let activeProfileId = isMobileGpu ? 'mobile' : 'desktop';
 let tracks = [];
 let playlists = [];
 let currentView = 'studio';
@@ -340,9 +344,19 @@ async function detectHardware() {
     hwDot.className = 'dot ok';
     hwText.textContent = name;
     const feats = adapter.features ? [...adapter.features] : [];
-    const safeMode = !((adapter.limits?.maxBufferSize || 0) > (2 * 1024 ** 3) && (info.vendor === 'nvidia' || info.vendor === 'amd'));
+    const maxBuf = adapter.limits?.maxBufferSize || 0;
+    const safeMode = !(maxBuf > (2 * 1024 ** 3) && (info.vendor === 'nvidia' || info.vendor === 'amd'));
+    if (safeMode || maxBuf <= 2 * 1024 ** 3) {
+      isMobileGpu = true;
+      const prefs = loadPrefs();
+      if (!prefs.modelProfile) {
+        activeProfileId = 'mobile';
+        modelProfileSelect.value = 'mobile';
+        refreshCacheUI();
+      }
+    }
     log(
-      `WebGPU ready: ${name} (vendor=${info.vendor || '?'} arch=${info.architecture || '?'} maxBuf=${fmtBytes(adapter.limits?.maxBufferSize || 0)} sg=${info.subgroupMinSize || '?'}-${info.subgroupMaxSize || '?'} f16=${feats.includes('shader-f16')} mode=${safeMode ? 'safe-compat' : 'fast-discrete'})`
+      `WebGPU ready: ${name} (vendor=${info.vendor || '?'} arch=${info.architecture || '?'} maxBuf=${fmtBytes(maxBuf)} sg=${info.subgroupMinSize || '?'}-${info.subgroupMaxSize || '?'} f16=${feats.includes('shader-f16')} mode=${safeMode ? 'safe-compat' : 'fast-discrete'} profile=${activeProfileId})`
     );
   } catch (err) {
     hwDot.className = 'dot err';
@@ -351,24 +365,28 @@ async function detectHardware() {
 }
 
 async function refreshCacheUI() {
-  const st = await inspectCache();
+  const prof = getProfile(activeProfileId);
+  const totalBytes = getProfileTotalBytes(activeProfileId);
+  const st = await inspectCache(activeProfileId);
   if (!st.supported) {
     cacheMiniText.textContent = 'OPFS unsupported';
     return st;
   }
   if (st.ready) {
-    cacheMiniText.textContent = `Ready · ${fmtBytes(st.cachedBytes)}`;
+    cacheMiniText.textContent = `${prof.shortLabel} · ${fmtBytes(st.cachedBytes)}`;
     quickDownloadBtn.hidden = true;
     clearCacheBtn.hidden = false;
-    dlModelsQueueBtn.textContent = 'Models Cached (3.66 GB)';
+    dlModelsQueueBtn.textContent = `${prof.shortLabel} Cached (${fmtBytes(totalBytes)})`;
     dlModelsQueueBtn.disabled = true;
   } else {
     const partial = st.cachedBytes > 0;
-    cacheMiniText.textContent = `${fmtBytes(st.cachedBytes)} / ${fmtBytes(TOTAL_MODEL_BYTES)}`;
+    cacheMiniText.textContent = `${fmtBytes(st.cachedBytes)} / ${fmtBytes(totalBytes)}`;
     quickDownloadBtn.hidden = false;
-    quickDownloadBtn.textContent = partial ? 'Resume Download' : 'Download Models';
+    quickDownloadBtn.textContent = partial ? 'Resume Download' : `Download (${fmtBytes(totalBytes)})`;
     clearCacheBtn.hidden = !partial;
-    dlModelsQueueBtn.textContent = partial ? `Resume Download (${fmtBytes(TOTAL_MODEL_BYTES - st.cachedBytes)} left)` : 'Download Models (3.66 GB)';
+    dlModelsQueueBtn.textContent = partial
+      ? `Resume ${prof.shortLabel} (${fmtBytes(totalBytes - st.cachedBytes)} left)`
+      : `Download ${prof.shortLabel} (${fmtBytes(totalBytes)})`;
     dlModelsQueueBtn.disabled = false;
   }
   return st;
@@ -376,7 +394,7 @@ async function refreshCacheUI() {
 
 async function ensureModelsWithUI() {
   if (isDownloading) return;
-  const st = await inspectCache();
+  const st = await inspectCache(activeProfileId);
   if (st.ready) return;
 
   isDownloading = true;
@@ -387,7 +405,7 @@ async function ensureModelsWithUI() {
   activeAbort = new AbortController();
 
   try {
-    await ensureAllModels((p) => {
+    await ensureAllModels(activeProfileId, (p) => {
       const pct = (p.totalDone / p.totalSize) * 100;
       dlFill.style.width = `${pct.toFixed(1)}%`;
       sidebarDlFill.style.width = `${pct.toFixed(1)}%`;
@@ -397,7 +415,7 @@ async function ensureModelsWithUI() {
       dlSub.textContent = `${fmtBytes(p.totalDone)} / ${fmtBytes(p.totalSize)}${speed}`;
       cacheMiniText.textContent = `Downloading ${pct.toFixed(0)}%`;
     }, activeAbort.signal);
-    log('All 3 quantized GGUF models verified in OPFS.');
+    log(`All 3 ${getProfile(activeProfileId).shortLabel} GGUF models verified in OPFS.`);
     toast('Models cached locally — works offline!');
   } catch (err) {
     if (err.name === 'AbortError') {
@@ -1238,6 +1256,10 @@ async function processQueue() {
         renderQueueView();
         let lmMusicT0 = 0;
 
+        const prof = getProfile(activeProfileId);
+        const lmSpec = prof.files.find((f) => f.key === 'lm');
+        const ditSpec = prof.files.find((f) => f.key === 'dit');
+
         const lmOut = await runWorker(
           './workers/lm-worker.js',
           {
@@ -1246,6 +1268,8 @@ async function processQueue() {
             duration: job.duration,
             seed: job.seed,
             loopDepth: job.loopDepth,
+            lmFile: lmSpec.name,
+            mobileMode: activeProfileId === 'mobile' || isMobileGpu,
           },
           (m) => {
             if (m.type === 'log') log(m.text);
@@ -1290,6 +1314,7 @@ async function processQueue() {
             lyricIds: lmOut.lyricIds,
             seed: job.seed,
             steps: job.steps,
+            ditFile: ditSpec.name,
           },
           (m) => {
             if (m.type === 'log') log(m.text);
@@ -1565,6 +1590,13 @@ quickDownloadBtn.addEventListener('click', () => {
   setView('queue');
   ensureModelsWithUI().catch(() => {});
 });
+modelProfileSelect.addEventListener('change', async () => {
+  activeProfileId = modelProfileSelect.value;
+  savePrefs({ modelProfile: activeProfileId });
+  await refreshCacheUI();
+  toast(`Switched to ${getProfile(activeProfileId).shortLabel} weights`);
+});
+
 dlModelsQueueBtn.addEventListener('click', () => ensureModelsWithUI().catch(() => {}));
 clearQueueBtn.addEventListener('click', clearFinishedJobs);
 cancelDlBtn.addEventListener('click', () => { if (activeAbort) activeAbort.abort(); });
@@ -1766,6 +1798,10 @@ async function boot() {
   initPWA();
 
   const prefs = loadPrefs();
+  if (prefs.modelProfile && (prefs.modelProfile === 'mobile' || prefs.modelProfile === 'desktop')) {
+    activeProfileId = prefs.modelProfile;
+  }
+  modelProfileSelect.value = activeProfileId;
   if (typeof prefs.volume === 'number') {
     audioEl.volume = prefs.volume;
     volSlider.value = String(prefs.volume);

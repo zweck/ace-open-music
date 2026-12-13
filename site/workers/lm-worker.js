@@ -107,16 +107,17 @@ self.onmessage = async (ev) => {
   let M = null;
 
   try {
-    const { caption, lyrics, duration, seed, loopDepth } = msg;
-    self.postMessage({ type: 'status', phase: 'lm_load', message: 'Loading Music LM onto WebGPU…' });
+    const { caption, lyrics, duration, seed, loopDepth, lmFile, mobileMode } = msg;
+    const modelName = lmFile || 'lm-Q4_K_M.gguf';
+    self.postMessage({ type: 'status', phase: 'lm_load', message: `Loading ${modelName} onto WebGPU…` });
 
     const root = await navigator.storage.getDirectory();
     const dir = await root.getDirectoryHandle('ace-music-v1-flash');
-    const fh = await dir.getFileHandle('lm-Q4_K_M.gguf');
+    const fh = await dir.getFileHandle(modelName);
     const file = await fh.getFile();
 
     M = await createAceLm({
-      locateFile: (p) => new URL(`../wasm/${p}?v=5`, import.meta.url).href,
+      locateFile: (p) => new URL(`../wasm/${p}?v=6`, import.meta.url).href,
       print: (s) => self.postMessage({ type: 'log', text: s }),
       printErr: (s) => self.postMessage({ type: 'log', text: s }),
     });
@@ -124,10 +125,13 @@ self.onmessage = async (ev) => {
     M.FS.mkdir('/models');
     M.FS.mount(M.WORKERFS, { files: [file] }, '/models');
 
-    const modelPath = '/models/lm-Q4_K_M.gguf';
+    const modelPath = `/models/${modelName}`;
     const pathPtr = allocStr(M, modelPath);
-    const nCtx = Math.min(8192, Math.max(2048, Math.ceil(duration * 25) + 1200));
-    const initResPtr = await M._lm_init(BigInt(pathPtr), nCtx, loopDepth || 2);
+    const nCtx = mobileMode
+      ? Math.min(1536, Math.max(768, Math.ceil(duration * 25) + 320))
+      : Math.min(8192, Math.max(2048, Math.ceil(duration * 25) + 1200));
+    const effLoopDepth = mobileMode ? 1 : (loopDepth || 2);
+    const initResPtr = await M._lm_init(BigInt(pathPtr), nCtx, effLoopDepth);
     M._free(pathPtr);
 
     const info = JSON.parse(readStr(M, initResPtr));

@@ -41,27 +41,28 @@ self.onmessage = async (ev) => {
   let M = null;
 
   try {
-    const { musicTokens, promptIds, lyricIds, seed, steps } = msg;
+    const { musicTokens, promptIds, lyricIds, seed, steps, ditFile } = msg;
+    const ditName = ditFile || 'dit-Q4_K.gguf';
     const totalFrames = musicTokens.length;
     if (totalFrames < 16) throw new Error('Too few music tokens generated');
 
     const root = await navigator.storage.getDirectory();
     const dir = await root.getDirectoryHandle('ace-music-v1-flash');
-    const ditFile = await (await dir.getFileHandle('dit-Q4_K.gguf')).getFile();
+    const ditFileHandle = await (await dir.getFileHandle(ditName)).getFile();
     const decFile = await (await dir.getFileHandle('audio-decoder-f16.gguf')).getFile();
 
     M = await createAceAudio({
-      locateFile: (p) => new URL(`../wasm/${p}?v=5`, import.meta.url).href,
+      locateFile: (p) => new URL(`../wasm/${p}?v=6`, import.meta.url).href,
       print: (s) => self.postMessage({ type: 'log', text: s }),
       printErr: (s) => self.postMessage({ type: 'log', text: s }),
     });
 
     M.FS.mkdir('/models');
-    M.FS.mount(M.WORKERFS, { files: [ditFile, decFile] }, '/models');
+    M.FS.mount(M.WORKERFS, { files: [ditFileHandle, decFile] }, '/models');
 
-    // === STAGE A: DiT (Q4_K) ===
-    self.postMessage({ type: 'status', phase: 'dit_load', message: 'Uploading Flash DiT (Q4_K) to WebGPU…' });
-    const ditPathPtr = allocStr(M, '/models/dit-Q4_K.gguf');
+    // === STAGE A: DiT ===
+    self.postMessage({ type: 'status', phase: 'dit_load', message: `Uploading ${ditName} to WebGPU…` });
+    const ditPathPtr = allocStr(M, `/models/${ditName}`);
     const ditResPtr = await M._dit_web_load(BigInt(ditPathPtr));
     M._free(ditPathPtr);
     const ditInfo = JSON.parse(readStr(M, ditResPtr));

@@ -91,7 +91,7 @@ self.onmessage = async (ev) => {
     const file = await fh.getFile();
 
     M = await createAceLm({
-      locateFile: (p) => new URL(`../wasm/${p}?v=5`, import.meta.url).href,
+      locateFile: (p) => new URL(`../wasm/${p}?v=6`, import.meta.url).href,
       print: (s) => self.postMessage({ type: 'log', text: `[Lyrics] ${s}` }),
       printErr: (s) => self.postMessage({ type: 'log', text: `[Lyrics] ${s}` }),
     });
@@ -100,7 +100,7 @@ self.onmessage = async (ev) => {
     M.FS.mount(M.WORKERFS, { files: [file] }, '/models');
 
     const pathPtr = allocStr(M, '/models/qwen3.5-0.8b-Q4_K_M.gguf');
-    const initResPtr = await M._lm_init(BigInt(pathPtr), 2048, 0);
+    const initResPtr = await M._lm_init(BigInt(pathPtr), 1024, 0);
     M._free(pathPtr);
 
     const info = JSON.parse(readStr(M, initResPtr));
