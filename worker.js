@@ -68,7 +68,7 @@ export default {
         headers.set('cache-control', 'public, max-age=3600');
       } else if (url.pathname.endsWith('.wasm')) {
         headers.set('content-type', 'application/wasm');
-        headers.set('cache-control', 'public, max-age=86400');
+        headers.set('cache-control', 'public, max-age=300, must-revalidate');
       }
       return new Response(assetRes.body, {
         status: assetRes.status,
