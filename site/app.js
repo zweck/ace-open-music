@@ -1343,6 +1343,12 @@ async function processQueue() {
               job.statusText = `DiT Window ${m.window}/${m.totalWindows} · Step ${m.step}/${m.totalSteps}`;
               job.pillLabel = `DiT ${m.step}/${m.totalSteps}`;
               renderQueueView();
+            } else if (m.type === 'dec_progress') {
+              const frac = Math.min(1, m.done / Math.max(1, m.total));
+              job.pDec = Math.round(15 + frac * 85);
+              job.statusText = `Decoding 48 kHz audio (${Math.round(frac * 100)}%)…`;
+              job.pillLabel = `Decode ${Math.round(frac * 100)}%`;
+              renderQueueView();
             }
           }
         );

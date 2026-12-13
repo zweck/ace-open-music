@@ -17,6 +17,9 @@ globalThis.__aceAudioStep = (step, totalSteps) => {
     totalSteps,
   });
 };
+globalThis.__aceDecProgress = (done, total) => {
+  self.postMessage({ type: 'dec_progress', done, total });
+};
 
 function allocStr(M, str) {
   const n = M.lengthBytesUTF8(str) + 1;
@@ -52,7 +55,7 @@ self.onmessage = async (ev) => {
     const decFile = await (await dir.getFileHandle('audio-decoder-f16.gguf')).getFile();
 
     M = await createAceAudio({
-      locateFile: (p) => new URL(`../wasm/${p}?v=6`, import.meta.url).href,
+      locateFile: (p) => new URL(`../wasm/${p}?v=7`, import.meta.url).href,
       print: (s) => self.postMessage({ type: 'log', text: s }),
       printErr: (s) => self.postMessage({ type: 'log', text: s }),
     });
@@ -177,7 +180,7 @@ self.onmessage = async (ev) => {
     M.HEAPF32.set(stitchedLatent, latInPtr >> 2);
 
     const pcmPtr = Number(
-      await M._dec_web_decode(BigInt(latInPtr), totalFrames, 0, 1, BigInt(outFloatsPtr))
+      await M._dec_web_decode(BigInt(latInPtr), totalFrames, 0, 0, BigInt(outFloatsPtr))
     );
     M._free(latInPtr);
 
